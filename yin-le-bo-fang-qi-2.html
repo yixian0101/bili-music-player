@@ -1,0 +1,1332 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://corsproxy.site" crossorigin>
+<link rel="preconnect" href="https://player.bilibili.com">
+<link rel="preconnect" href="https://www.bilibili.com">
+<link rel="preconnect" href="https://s1.hdslb.com" crossorigin>
+<link rel="dns-prefetch" href="https://api.allorigins.win">
+<link rel="dns-prefetch" href="https://api.codetabs.com">
+<link rel="dns-prefetch" href="https://corsproxy.io">
+<link rel="dns-prefetch" href="https://i0.hdslb.com">
+<link rel="dns-prefetch" href="https://i1.hdslb.com">
+<link rel="dns-prefetch" href="https://i2.hdslb.com">
+<title>音樂播放器 · B 站</title>
+<style>
+  :root{
+    --bg:#f6f6f8; --card:#ffffff; --ink:#18191c; --sub:#6b6f76; --line:#e6e7ea;
+    --pink:#fb7299; --pink-ink:#ffffff; --chip:#f0f0f3; --bar:#ffffff;
+    --shadow:0 6px 24px rgba(20,20,30,.10);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#101014; --card:#1b1b21; --ink:#f2f2f5; --sub:#a2a6b0; --line:#2a2a33;
+      --chip:#26262f; --bar:#17171d; --shadow:0 6px 24px rgba(0,0,0,.45); }
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"PingFang TC","Microsoft JhengHei","Noto Sans TC",system-ui,sans-serif;
+    padding-bottom:calc(120px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));}
+  button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:40px}
+  input{font:inherit}
+  .wrap{max-width:860px;margin:0 auto;padding:0 14px}
+  header{position:sticky;top:0;z-index:20;background:var(--bg);padding:14px 0 10px}
+  h1{font-size:20px;margin:2px 0 12px;letter-spacing:.02em}
+  h1 .dot{color:var(--pink)}
+  .searchrow{display:flex;gap:8px}
+  .searchbox{flex:1;display:flex;align-items:center;gap:8px;background:var(--card);
+    border:1px solid var(--line);border-radius:14px;padding:0 12px;min-height:48px}
+  .searchbox svg{flex:none;color:var(--sub)}
+  .searchbox input{flex:1;border:0;outline:0;background:none;color:var(--ink);min-width:0;height:46px}
+  .btn-primary{background:var(--pink);color:var(--pink-ink);border-radius:14px;
+    padding:0 20px;font-weight:700;min-height:48px;white-space:nowrap;flex:none}
+  .btn-primary:disabled{opacity:.55}
+  .paste{margin-top:8px;display:flex;gap:8px}
+  .paste input{flex:1;min-width:0;background:var(--card);border:1px solid var(--line);
+    border-radius:12px;padding:0 12px;height:42px;color:var(--ink);outline:0}
+  .paste button{background:var(--chip);border-radius:12px;padding:0 16px;font-weight:600;min-height:42px}
+  nav.tabs{display:flex;gap:8px;margin:14px 0 4px;overflow-x:auto;scrollbar-width:none}
+  nav.tabs::-webkit-scrollbar{display:none}
+  .tab{flex:none;padding:8px 16px;border-radius:999px;background:var(--chip);color:var(--sub);font-weight:600;min-height:40px}
+  .tab[aria-selected="true"]{background:var(--ink);color:var(--bg)}
+  .tab .n{font-size:12px;opacity:.75;margin-left:4px}
+  .status{color:var(--sub);font-size:14px;margin:14px 2px;line-height:1.6}
+  .status b{color:var(--ink)}
+  .diag{display:block;margin-top:6px;font-size:11.5px;line-height:1.55;color:var(--sub);
+    font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-all}
+  .spinner{display:inline-block;width:16px;height:16px;border:2px solid var(--line);
+    border-top-color:var(--pink);border-radius:50%;vertical-align:-3px;margin-right:8px;
+    animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion: reduce){.spinner{animation:none}}
+  ul.list{list-style:none;margin:8px 0;padding:0;display:flex;flex-direction:column;gap:10px}
+  .track{display:flex;gap:12px;background:var(--card);border:1px solid var(--line);
+    border-radius:16px;padding:10px;align-items:center}
+  .track.playing{border-color:var(--pink)}
+  .cover{flex:none;width:104px;height:65px;border-radius:10px;object-fit:cover;background:var(--chip)}
+  .cover-fallback{flex:none;width:104px;height:65px;border-radius:10px;background:var(--chip);
+    display:flex;align-items:center;justify-content:center;color:var(--pink);font-weight:800;font-size:13px}
+  .meta{flex:1;min-width:0}
+  .title{font-size:15px;font-weight:600;line-height:1.45;display:-webkit-box;
+    -webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-all}
+  .sub{color:var(--sub);font-size:13px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .acts{display:flex;flex:none;gap:2px}
+  .iconbtn{width:42px;height:42px;border-radius:12px;display:flex;align-items:center;justify-content:center;color:var(--sub)}
+  .iconbtn:hover{background:var(--chip)}
+  .iconbtn.on{color:var(--pink)}
+  .iconbtn svg{width:21px;height:21px}
+  .playbtn{background:var(--pink);color:#fff}
+  .playbtn:hover{background:var(--pink)}
+  .more{display:block;width:100%;margin:14px 0;background:var(--card);border:1px solid var(--line);
+    border-radius:14px;font-weight:700;min-height:48px}
+  .more:disabled{opacity:.55}
+  .empty{text-align:center;color:var(--sub);padding:44px 16px;line-height:1.8;font-size:15px}
+  .clearbtn{color:var(--pink);font-weight:700;padding:6px 10px;min-height:36px}
+  .listhead{display:flex;align-items:center;justify-content:space-between;margin-top:8px}
+  .listhead h2{font-size:16px;margin:0}
+  /* bottom player */
+  #player{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--bar);
+    border-top:1px solid var(--line);box-shadow:var(--shadow);
+    padding-bottom:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
+    transform:translateY(110%);transition:transform .25s ease}
+  #player.show{transform:none}
+  @media (prefers-reduced-motion: reduce){#player{transition:none}}
+  #player .inner{max-width:860px;margin:0 auto;padding:10px 14px}
+  #frameWrap{height:2px;overflow:hidden;border-radius:14px;background:#000}
+  #player.expanded #frameWrap{height:auto;aspect-ratio:16/9;max-height:52vh;margin-bottom:10px}
+  #frame{width:100%;height:100%;border:0;display:block}
+  .nowrow{display:flex;align-items:center;gap:10px}
+  .nowcover{width:56px;height:35px;border-radius:8px;object-fit:cover;background:var(--chip);flex:none}
+  .nowmeta{flex:1;min-width:0}
+  .nowtitle{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .nowsub{color:var(--sub);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+  .controls{display:flex;align-items:center;gap:2px;margin-top:6px;flex-wrap:wrap}
+  .controls .spacer{flex:1}
+  .pill{background:var(--chip);border-radius:999px;padding:7px 14px;font-weight:600;font-size:14px;min-height:40px}
+  .blockedtag{color:var(--pink);font-size:12.5px;font-weight:700;margin-top:3px}
+  .skel{display:flex;gap:12px;background:var(--card);border:1px solid var(--line);
+    border-radius:16px;padding:10px;align-items:center}
+  .skel .blk{background:var(--chip);border-radius:8px;animation:pulse 1.1s ease-in-out infinite}
+  .skel .cov{width:104px;height:65px;flex:none;border-radius:10px}
+  .skel .lines{flex:1;display:flex;flex-direction:column;gap:9px}
+  .skel .l1{height:15px;width:82%}.skel .l2{height:12px;width:46%}
+  @keyframes pulse{50%{opacity:.45}}
+  @media (prefers-reduced-motion: reduce){.skel .blk{animation:none}}
+  @media (max-width:480px){.skel .cov{width:88px;height:55px}}
+  .soundbar{display:none;align-items:center;gap:8px;flex-wrap:wrap;
+    background:var(--chip);border-radius:12px;padding:10px 12px;margin:0 0 10px;
+    font-size:14.5px;line-height:1.55}
+  .soundbar.show{display:flex}
+  .soundbar .q{flex:1;min-width:180px}
+  .soundbar b{color:var(--pink)}
+  .soundbar .okbtn{background:var(--card);border:1px solid var(--line);border-radius:999px;
+    padding:7px 14px;font-weight:600;min-height:40px}
+  #frameWrap.needtap{box-shadow:0 0 0 3px var(--pink);animation:needtap 1.6s ease-in-out infinite}
+  @keyframes needtap{50%{box-shadow:0 0 0 3px transparent}}
+  @media (prefers-reduced-motion: reduce){#frameWrap.needtap{animation:none}}
+  /* iPhone card-player mode: the official player poster lives inside
+     each result card, so the user's one tap lands inside the iframe
+     (the only tap iOS accepts for sound). On play, that same iframe
+     is CSS-promoted over the bottom player (no DOM move = no reload). */
+  section.panel-off{visibility:hidden;height:0;overflow:hidden}
+  .track.cardmode{flex-direction:row;align-items:center;gap:10px;padding:8px}
+  .cardplayer{position:relative;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden}
+  .cardplayer img.coverfull{width:100%;height:100%;object-fit:cover;display:block;opacity:.85}
+  .cardplayer .loadhint{position:absolute;left:6px;bottom:6px;max-width:calc(100% - 12px);
+    background:rgba(0,0,0,.68);color:#fff;padding:4px 8px;border-radius:999px;
+    font-size:11.5px;font-weight:700;white-space:nowrap;overflow:hidden;
+    text-overflow:ellipsis;pointer-events:none}
+  .cardplayer iframe.cardframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#000}
+  iframe.cardframe.promoted{position:fixed;z-index:35;border-radius:14px;visibility:visible;
+    box-shadow:0 10px 34px rgba(0,0,0,.5);background:#000}
+  iframe.cardframe.promoted.mini{border-radius:10px}
+  iframe.cardframe.needtap{box-shadow:0 0 0 3px var(--pink)}
+  .track.cardmode .metarow{display:flex;gap:6px;align-items:center;flex:1;min-width:0}
+  /* Compact strip (一長條): small player thumbnail on the left is
+     still the real official player iframe, so the one tap lands
+     inside it; title/meta truncate beside it and the add/fav
+     buttons stack compactly at the right. Row stays ~89-95px. */
+  body.cardmode ul.list{gap:8px}
+  .track.cardmode .cardplayer{flex:0 0 clamp(128px,36vw,140px);
+    width:clamp(128px,36vw,140px);border-radius:10px}
+  .track.cardmode .title{font-size:14.5px;line-height:1.35}
+  .track.cardmode .sub{font-size:12.5px;margin-top:2px}
+  .track.cardmode .blockedtag{font-size:11.5px}
+  .track.cardmode .acts{flex-direction:column;gap:0;margin-left:auto}
+  .track.cardmode .acts .iconbtn{width:36px;height:36px;min-height:36px}
+  .track.cardmode .acts .iconbtn svg{width:19px;height:19px}
+  body.cardmode .skel{padding:8px;gap:10px}
+  body.cardmode .skel .cov{width:clamp(128px,36vw,140px);height:auto;aspect-ratio:16/9}
+  li.ghost{height:0!important;padding:0!important;border:0!important;margin-bottom:-10px;visibility:hidden;overflow:visible}
+  body.cardplaying #frame{display:none}
+  @media (max-width:480px){
+    .cover,.cover-fallback{width:88px;height:55px}
+    .acts .iconbtn{width:38px;height:42px}
+    h1{font-size:18px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>音樂播放器<span class="dot"> · </span>B 站</h1>
+    <form class="searchrow" id="searchForm">
+      <label class="searchbox">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+        <input id="keyword" type="search" placeholder="搜尋 B 站歌曲、歌手、UP 主…" autocomplete="off" enterkeyhint="search">
+      </label>
+      <button class="btn-primary" id="searchBtn" type="submit">搜尋</button>
+    </form>
+    <form class="paste" id="pasteForm">
+      <input id="pasteInput" type="text" placeholder="或貼上 BV 號 / B 站影片連結直接播" autocomplete="off">
+      <button type="submit">播放</button>
+    </form>
+    <nav class="tabs" role="tablist">
+      <button class="tab" role="tab" data-tab="search" aria-selected="true">搜尋結果</button>
+      <button class="tab" role="tab" data-tab="queue" aria-selected="false">佇列<span class="n" id="queueN"></span></button>
+      <button class="tab" role="tab" data-tab="fav" aria-selected="false">收藏<span class="n" id="favN"></span></button>
+      <button class="tab" role="tab" data-tab="history" aria-selected="false">最近播放</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="panel-search">
+      <p class="status" id="searchStatus" hidden></p>
+      <ul class="list" id="results"></ul>
+      <button class="more" id="moreBtn" hidden>載入更多</button>
+    </section>
+    <section id="panel-queue" hidden>
+      <div class="listhead"><h2>播放佇列</h2><button class="clearbtn" id="clearQueue">清空佇列</button></div>
+      <p class="status" id="queueHint" hidden>點卡片左邊小播放器的大播放鍵，一次就有聲播放。</p>
+      <ul class="list" id="queueList"></ul>
+      <div class="empty" id="queueEmpty">佇列是空的。<br>在搜尋結果點「＋」加入，或直接點播放。</div>
+    </section>
+    <section id="panel-fav" hidden>
+      <div class="listhead"><h2>收藏</h2></div>
+      <ul class="list" id="favList"></ul>
+      <div class="empty" id="favEmpty">還沒有收藏。<br>點歌曲旁的愛心加入收藏，會存在這台裝置的瀏覽器裡。</div>
+    </section>
+    <section id="panel-history" hidden>
+      <div class="listhead"><h2>最近播放</h2><button class="clearbtn" id="clearHistory">清除紀錄</button></div>
+      <ul class="list" id="historyList"></ul>
+      <div class="empty" id="historyEmpty">還沒有播放紀錄。</div>
+    </section>
+
+  </main>
+</div>
+
+<div id="player" aria-live="polite">
+  <div class="inner">
+    <div class="soundbar" id="soundBar">
+      <span class="q"><b>點播放器的大播放鍵，就有聲音了。</b>之後切歌會直接嘗試有聲播放。</span>
+      <button class="okbtn" id="soundOk">已經有聲音了</button>
+    </div>
+    <div id="frameWrap"><iframe id="frame" title="B 站播放器" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="origin"></iframe></div>
+    <div class="nowrow">
+      <img class="nowcover" id="nowCover" alt="" referrerpolicy="no-referrer">
+      <div class="nowmeta">
+        <div class="nowtitle" id="nowTitle"></div>
+        <div class="nowsub" id="nowSub"></div>
+      </div>
+      <button class="pill" id="toggleExpand">展開</button>
+      <button class="iconbtn" id="closePlayer" aria-label="停止播放">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="controls">
+      <button class="iconbtn" id="prevBtn" aria-label="上一首"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>
+      <button class="iconbtn" id="nextBtn" aria-label="下一首"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
+      <button class="iconbtn" id="favNow" aria-label="收藏這首"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20.7C6.4 17 3 13.6 3 9.9 3 7.2 5 5 7.7 5c1.7 0 3.3.9 4.3 2.3C13 5.9 14.6 5 16.3 5 19 5 21 7.2 21 9.9c0 3.7-3.4 7.1-9 10.8z"/></svg></button>
+      <button class="iconbtn" id="shuffleBtn" aria-label="隨機播放"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></button>
+      <button class="iconbtn" id="loopBtn" aria-label="單曲循環"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg></button>
+      <button class="iconbtn" id="reloadBtn" aria-label="重新載入播放器"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.3"/><path d="M21 3v6h-6"/></svg></button>
+      <span class="spacer"></span>
+      <span class="nowsub" id="queueInfo"></span>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ---------- utils ---------- */
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function stripTags(s){return String(s||"").replace(/<[^>]*>/g,"");}
+function fmtPlay(n){n=+n||0;if(n>=100000000)return (n/100000000).toFixed(1)+"億";if(n>=10000)return (n/10000).toFixed(1)+"萬";return String(n);}
+function durToSec(d){if(!d)return 0;var p=String(d).split(":").map(Number);if(p.some(isNaN))return 0;return p.reduce(function(a,v){return a*60+v;},0);}
+function fetchTimeout(url,ms){
+  return new Promise(function(resolve,reject){
+    var ctrl=("AbortController" in window)?new AbortController():null;
+    var t=setTimeout(function(){if(ctrl)ctrl.abort();reject(new Error("timeout"));},ms||15000);
+    fetch(url,ctrl?{signal:ctrl.signal}:undefined).then(function(r){
+      clearTimeout(t);resolve(r);
+    },function(e){clearTimeout(t);reject(e);});
+  });
+}
+function store(key,val){
+  try{
+    if(val===undefined){var v=localStorage.getItem(key);return v?JSON.parse(v):null;}
+    localStorage.setItem(key,JSON.stringify(val));
+  }catch(e){return null;}
+}
+
+/* MD5 (for WBI signing) */
+function md5(input){
+  function rl(n,c){return (n<<c)|(n>>>(32-c));}
+  function add(x,y){var l=(x&0xffff)+(y&0xffff);var m=(x>>16)+(y>>16)+(l>>16);return (m<<16)|(l&0xffff);}
+  var S=[7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,
+         4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21];
+  var K=[];for(var i=0;i<64;i++)K[i]=Math.floor(Math.abs(Math.sin(i+1))*4294967296);
+  var bytes=[];var utf=unescape(encodeURIComponent(input));
+  for(i=0;i<utf.length;i++)bytes.push(utf.charCodeAt(i)&0xff);
+  var bitLen=bytes.length*8;
+  bytes.push(0x80);while(bytes.length%64!==56)bytes.push(0);
+  for(i=0;i<8;i++)bytes.push((bitLen/Math.pow(2,8*i))&0xff);
+  var a0=0x67452301,b0=0xefcdab89,c0=0x98badcfe,d0=0x10325476;
+  for(var off=0;off<bytes.length;off+=64){
+    var M=[];for(i=0;i<16;i++)M[i]=bytes[off+i*4]|(bytes[off+i*4+1]<<8)|(bytes[off+i*4+2]<<16)|(bytes[off+i*4+3]<<24);
+    var A=a0,B=b0,C=c0,D=d0;
+    for(i=0;i<64;i++){
+      var F,g;
+      if(i<16){F=(B&C)|(~B&D);g=i;}
+      else if(i<32){F=(D&B)|(~D&C);g=(5*i+1)%16;}
+      else if(i<48){F=B^C^D;g=(3*i+5)%16;}
+      else{F=C^(B|~D);g=(7*i)%16;}
+      var tmp=D;D=C;C=B;
+      B=add(B,rl(add(add(A,F),add(K[i],M[g])),S[i]));
+      A=tmp;
+    }
+    a0=add(a0,A);b0=add(b0,B);c0=add(c0,C);d0=add(d0,D);
+  }
+  function hex(n){var s="";for(var j=0;j<4;j++){var b=(n>>(8*j))&0xff;s+=("0"+b.toString(16)).slice(-2);}return s;}
+  return hex(a0)+hex(b0)+hex(c0)+hex(d0);
+}
+
+/* ---------- search routes ----------
+   Bilibili API sends no CORS for foreign origins and its search requires a
+   bilibili Referer (otherwise 403 / risk-control voucher), which a browser
+   page cannot set. Working client route (verified): fetch Bilibili's search
+   page through a public CORS proxy and parse the SSR state. WBI API through
+   proxies is kept as a fallback route. */
+var PROXIES=[
+  {name:"corsproxy.site",make:function(u){return "https://corsproxy.site/?url="+encodeURIComponent(u);}},
+  {name:"allorigins",make:function(u){return "https://api.allorigins.win/raw?url="+encodeURIComponent(u);}},
+  {name:"codetabs",make:function(u){return "https://api.codetabs.com/v1/proxy?quest="+encodeURIComponent(u);}},
+  {name:"corsproxy.io",make:function(u){return "https://corsproxy.io/?url="+encodeURIComponent(u);}}
+];
+function unescJs(s){try{return JSON.parse('"'+s+'"');}catch(e){return s;}}
+function parseSearchHtml(html){
+  var re=/author:"((?:[^"\\]|\\.)*)",mid:\d+,[\s\S]*?bvid:"(BV[0-9A-Za-z]{10})",title:"((?:[^"\\]|\\.)*)",description:(?:"(?:[^"\\]|\\.)*"|[A-Za-z_$][\w$]*),pic:"((?:[^"\\]|\\.)*)",play:(\d+),[\s\S]*?duration:"([\d:]+)"/g;
+  var out=[],seen={},m;
+  while((m=re.exec(html))!==null){
+    if(seen[m[2]])continue;seen[m[2]]=1;
+    var pic=unescJs(m[4]);if(pic.indexOf("//")===0)pic="https:"+pic;
+    out.push({bvid:m[2],title:stripTags(unescJs(m[3])),author:unescJs(m[1]),
+      pic:pic,play:+m[5],duration:m[6],durationSec:durToSec(m[6])});
+    if(out.length>=40)break;
+  }
+  return out;
+}
+function errLabel(e){
+  if(!e)return "error";
+  if(e.name==="AbortError")return "timeout";
+  return String(e.message||e).slice(0,60);
+}
+/* Race every proxy in parallel: first usable response wins, losers are
+   aborted, each failure is recorded in diag (route·proxy: reason) so a
+   failed search can be diagnosed from a screenshot. */
+function raceFetch(target,handle,timeoutMs,routeName,diag){
+  return new Promise(function(resolve,reject){
+    var ctrls=[],done=false,fails=0;
+    PROXIES.forEach(function(proxy,i){
+      var ctrl=("AbortController" in window)?new AbortController():null;
+      ctrls[i]=ctrl;
+      var t=setTimeout(function(){if(ctrl)ctrl.abort();},timeoutMs||8000);
+      fetch(proxy.make(target),ctrl?{signal:ctrl.signal}:undefined).then(function(r){
+        if(!r.ok)throw new Error("http "+r.status);
+        return handle(r);
+      }).then(function(v){
+        clearTimeout(t);
+        if(done)return;
+        done=true;
+        ctrls.forEach(function(c,j){if(c&&j!==i){try{c.abort();}catch(e){}}});
+        resolve({value:v,via:routeName+"·"+proxy.name});
+      }).catch(function(e){
+        clearTimeout(t);
+        if(diag&&!done)diag.push(routeName+"·"+proxy.name+": "+errLabel(e));
+        if(!done&&++fails>=PROXIES.length)reject(new Error(routeName+" all proxies failed"));
+      });
+    });
+  });
+}
+function mapApiItems(list){
+  return list.filter(function(r){return r&&r.bvid;}).map(function(r){
+    var pic=r.pic||"";if(pic.indexOf("//")===0)pic="https:"+pic;
+    return {bvid:r.bvid,aid:r.aid||r.id||"",title:stripTags(r.title),
+      author:r.author||r.uname||"",pic:pic,play:r.play||0,
+      duration:r.duration||"",durationSec:durToSec(r.duration)};
+  });
+}
+/* Primary route: the SSR search page through proxies — the route proven
+   in the user's real phone browser (20 results). Bilibili sometimes
+   answers a proxy IP with a captcha page instead; that is detected and
+   reported, and the JSON racers below can still win. */
+function searchViaHtml(keyword,page,diag){
+  var target="https://search.bilibili.com/video?keyword="+encodeURIComponent(keyword)+(page>1?"&page="+page:"");
+  return raceFetch(target,function(r){
+    return r.text().then(function(html){
+      if(html.indexOf("验证码")>=0&&html.indexOf("BV")<0)throw new Error("bilibili captcha");
+      var items=parseSearchHtml(html);
+      if(!items.length)throw new Error("no items parsed");
+      return items;
+    });
+  },8000,"SSR",diag);
+}
+/* Additional racer: search/all/v2 JSON (light, no WBI signing). */
+function searchViaApi(keyword,page,diag){
+  var target="https://api.bilibili.com/x/web-interface/search/all/v2?keyword="+
+    encodeURIComponent(keyword)+"&page="+page;
+  return raceFetch(target,function(r){
+    return r.json().then(function(d){
+      if(!d||d.code!==0)throw new Error("bili code "+(d?d.code:"?"));
+      var groups=d.data&&d.data.result;
+      if(!groups)throw new Error("bad json");
+      for(var i=0;i<groups.length;i++){
+        if(groups[i].result_type==="video"&&groups[i].data&&groups[i].data.length){
+          var items=mapApiItems(groups[i].data);
+          if(items.length)return items;
+        }
+      }
+      throw new Error("no video group");
+    });
+  },8000,"API",diag);
+}
+var MIXIN_TAB=[46,47,18,2,53,8,23,32,15,50,10,31,58,3,45,35,27,43,5,49,33,9,42,19,29,28,14,39,12,38,41,13,37,48,7,16,24,55,40,61,26,17,0,1,60,51,30,4,22,25,54,21,56,59,6,63,57,62,11,36,20,34,44,52];
+function proxyJson(url,diag){
+  return raceFetch(url,function(r){
+    return r.json().then(function(d){
+      if(!d||typeof d.code!=="number")throw new Error("bad json");
+      return d;
+    });
+  },8000,"JSON",diag).then(function(res){return res.value;});
+}
+function searchViaWbi(keyword,page,diag){
+  return proxyJson("https://api.bilibili.com/x/web-interface/nav",diag).then(function(nav){
+    var w=nav&&nav.data&&nav.data.wbi_img;
+    if(!w)throw new Error("no keys");
+    var img=w.img_url.split("/").pop().split(".")[0];
+    var sub=w.sub_url.split("/").pop().split(".")[0];
+    var raw=img+sub,mixin="";
+    for(var i=0;i<32;i++)mixin+=raw[MIXIN_TAB[i]];
+    var params={search_type:"video",keyword:keyword,page:page,order:"totalrank",
+      wts:Math.floor(Date.now()/1000)};
+    var qs=Object.keys(params).sort().map(function(k){
+      return encodeURIComponent(k)+"="+encodeURIComponent(params[k]);
+    }).join("&");
+    params.w_rid=md5(qs+mixin);
+    var url="https://api.bilibili.com/x/web-interface/wbi/search/type?"+
+      Object.keys(params).map(function(k){return encodeURIComponent(k)+"="+encodeURIComponent(params[k]);}).join("&");
+    return proxyJson(url,diag);
+  }).then(function(d){
+    if(d.code!==0)throw new Error("bili code "+d.code);
+    var list=d&&d.data&&d.data.result;
+    if(!list||!list.length)throw new Error("no result");
+    return {value:mapApiItems(list),via:"WBI"};
+  });
+}
+var CACHE_TTL=10*60*1000; /* repeat search within 10 min is instant */
+function cacheGet(keyword,page){
+  var c=store("biliplayer.searchCache")||{};
+  var e=c[keyword+"|"+page];
+  return (e&&Date.now()-e.t<CACHE_TTL&&e.items&&e.items.length)?e.items:null;
+}
+function cachePut(keyword,page,items){
+  var c=store("biliplayer.searchCache")||{};
+  c[keyword+"|"+page]={t:Date.now(),items:items};
+  var keys=Object.keys(c);
+  if(keys.length>24){
+    keys.sort(function(a,b){return c[a].t-c[b].t;});
+    keys.slice(0,keys.length-24).forEach(function(k){delete c[k];});
+  }
+  store("biliplayer.searchCache",c);
+}
+function searchBilibili(keyword,page){
+  var hit=cacheGet(keyword,page);
+  if(hit)return Promise.resolve({items:hit,fromCache:true,via:"cache"});
+  var diag=[];
+  /* All routes race in parallel (SSR primary, API racer, WBI delayed
+     2s so it only adds load when the fast routes are struggling).
+     First success wins; hard 10s deadline so search never hangs.
+     The old sequential chain could stall 12s+12s+20s on dead proxies. */
+  var routes=new Promise(function(resolve,reject){
+    var settled=false,pending=3;
+    function win(res){if(!settled){settled=true;resolve(res);}}
+    function lose(){if(!settled&&--pending<=0){settled=true;reject(new Error("all routes failed"));}}
+    searchViaHtml(keyword,page,diag).then(win,lose);
+    searchViaApi(keyword,page,diag).then(win,lose);
+    setTimeout(function(){
+      if(settled){pending--;return;}
+      searchViaWbi(keyword,page,diag).then(win,lose);
+    },2000);
+  });
+  var deadlineTimer=null;
+  var deadline=new Promise(function(resolve,reject){
+    deadlineTimer=setTimeout(function(){reject(new Error("deadline 10s"));},10000);
+  });
+  return Promise.race([routes,deadline]).then(function(res){
+    clearTimeout(deadlineTimer);
+    cachePut(keyword,page,res.value);
+    return {items:res.value,fromCache:false,via:res.via};
+  }).catch(function(e){
+    clearTimeout(deadlineTimer);
+    e.diag=diag.slice();
+    throw e;
+  });
+}
+
+/* ---------- state ---------- */
+var state={
+  keyword:"",page:1,results:[],loading:false,
+  queue:store("biliplayer.queue")||[],
+  favs:store("biliplayer.favs")||[],
+  history:store("biliplayer.history")||[],
+  current:null,currentIndex:-1,shuffle:false,loop:false,autoTimer:null,expanded:false,
+  playToken:0,
+  soundUnlocked:false,posterPending:false,mountAt:0,mountOffset:0,activeCardFrame:null
+};
+/* iOS (incl. iPadOS reporting as MacIntel) is the one platform where
+   audible autoplay in a cross-origin embed is always refused and the
+   parent page's tap does not count as the required in-frame gesture.
+   Android Chrome delegates autoplay via allow="autoplay" plus the
+   parent gesture, and desktop players have their own volume UI, so
+   only iOS gets the poster-first treatment below. */
+var isIOS=/iP(hone|ad|od)/.test(navigator.userAgent)||
+  (navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+/* Card-player mode (iPhone): each card visibly embeds the official
+   player poster (autoplay=false); the user's single tap on its big
+   play button is inside the iframe, so iOS lets it start WITH sound.
+   That same iframe is then CSS-promoted into the bottom player.
+   Desktop/Android keep the one-tap autoplay flow (no card iframes).
+   ?forceCard=1 enables it elsewhere for testing. */
+var cardMode=isIOS||/[?&]forceCard=1/.test(location.search);
+function saveAll(){
+  store("biliplayer.queue",state.queue);
+  store("biliplayer.favs",state.favs);
+  store("biliplayer.history",state.history);
+}
+function isFav(bvid){return state.favs.some(function(t){return t.bvid===bvid;});}
+
+/* ---------- rendering ---------- */
+var ICONS={
+  play:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>',
+  plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  heart:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20.7C6.4 17 3 13.6 3 9.9 3 7.2 5 5 7.7 5c1.7 0 3.3.9 4.3 2.3C13 5.9 14.6 5 16.3 5 19 5 21 7.2 21 9.9c0 3.7-3.4 7.1-9 10.8z"/></svg>',
+  heartFill:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 20.7C6.4 17 3 13.6 3 9.9 3 7.2 5 5 7.7 5c1.7 0 3.3.9 4.3 2.3C13 5.9 14.6 5 16.3 5 19 5 21 7.2 21 9.9c0 3.7-3.4 7.1-9 10.8z"/></svg>',
+  x:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>'
+};
+function trackHtml(t,opts){
+  opts=opts||{};
+  var playing=state.current&&state.current.bvid===t.bvid;
+  var sub=[t.author,t.duration,t.play?("播放 "+fmtPlay(t.play)):"",t.bvid]
+    .filter(Boolean).join(" · ");
+  var favBtn='<button class="iconbtn'+(isFav(t.bvid)?" on":"")+'" data-act="fav" aria-label="收藏">'+
+    (isFav(t.bvid)?ICONS.heartFill:ICONS.heart)+'</button>';
+  var queueBtn=opts.queue
+    ? '<button class="iconbtn" data-act="remove" aria-label="從佇列移除">'+ICONS.x+'</button>'
+    : '<button class="iconbtn" data-act="add" aria-label="加入佇列">'+ICONS.plus+'</button>';
+  var meta='<div class="meta"><div class="title">'+esc(t.title||t.bvid)+'</div>'+
+    '<div class="sub">'+esc(sub)+'</div>'+
+    (t.blocked?'<div class="blockedtag">上次播不了（可能被限制外站／地區播放）</div>':'')+'</div>';
+  if(cardMode){
+    /* No parent-page play button here: it would need a second tap
+       inside the player for sound on iOS. The card's play area IS
+       the official player poster; add/fav stay outside the iframe. */
+    var cover=t.pic?'<img class="coverfull" src="'+esc(t.pic)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':'';
+    return '<li class="track cardmode'+(playing?" playing":"")+'" data-bvid="'+esc(t.bvid)+'">'+
+      '<div class="cardplayer" data-cardplayer="'+esc(t.bvid)+'">'+cover+
+      '<span class="loadhint">▶ 點這裡播放</span></div>'+
+      '<div class="metarow">'+meta+'<div class="acts">'+queueBtn+favBtn+'</div></div></li>';
+  }
+  var cover2=t.pic
+    ? '<img class="cover" src="'+esc(t.pic)+'" alt="" loading="lazy" referrerpolicy="no-referrer">'
+    : '<div class="cover-fallback">B 站</div>';
+  return '<li class="track'+(playing?" playing":"")+'" data-bvid="'+esc(t.bvid)+'">'+cover2+meta+
+    '<div class="acts">'+
+      '<button class="iconbtn playbtn" data-act="play" aria-label="播放">'+ICONS.play+'</button>'+
+      queueBtn+favBtn+
+    '</div></li>';
+}
+function renderList(el,items,opts){
+  if(!cardMode){
+    el.innerHTML=items.map(function(t){return trackHtml(t,opts);}).join("");
+    return;
+  }
+  /* Card mode must never rewrite a list wholesale: removing a card
+     iframe from the DOM reloads/stops it. Same signature -> update
+     in place. Changed signature -> rebuild around the active card,
+     which stays in place as an invisible ghost holder (its iframe
+     is position:fixed over the bottom player, visibility:visible). */
+  var sig=items.map(function(t){return t.bvid+(t.blocked?"!":"");}).join(",");
+  if(el.dataset.sig===sig){updateListInPlace(el,items);return;}
+  var activeLi=null;
+  if(state.activeCardFrame){
+    var li=state.activeCardFrame.closest("li");
+    if(li&&el.contains(li))activeLi=li;
+  }
+  Array.prototype.slice.call(el.children).forEach(function(ch){
+    if(ch!==activeLi)ch.remove();
+  });
+  if(activeLi)activeLi.classList.add("ghost");
+  var tmp=document.createElement("div");
+  tmp.innerHTML=items.map(function(t){return trackHtml(t,opts);}).join("");
+  while(tmp.firstChild)el.appendChild(tmp.firstChild);
+  el.dataset.sig=sig;
+  observeCardPlayers(el);
+  updateListInPlace(el,items);
+}
+function updateListInPlace(el,items){
+  items.forEach(function(t){
+    var li=null;
+    el.querySelectorAll('li[data-bvid="'+t.bvid+'"]:not(.ghost)').forEach(function(n){if(!li)li=n;});
+    if(!li)return;
+    li.classList.toggle("playing",!!(state.current&&state.current.bvid===t.bvid));
+    var title=li.querySelector(".title"),sub=li.querySelector(".sub");
+    if(title)title.textContent=t.title||t.bvid;
+    if(sub)sub.textContent=[t.author,t.duration,t.play?("播放 "+fmtPlay(t.play)):"",t.bvid]
+      .filter(Boolean).join(" · ");
+    var fav=li.querySelector('[data-act="fav"]');
+    if(fav){fav.classList.toggle("on",isFav(t.bvid));
+      fav.innerHTML=isFav(t.bvid)?ICONS.heartFill:ICONS.heart;}
+    var cp=li.querySelector(".cardplayer"),hint=li.querySelector(".loadhint");
+    if(cp&&hint){
+      var isCurrent=state.current&&state.current.bvid===t.bvid&&state.activeCardFrame&&
+        !cp.contains(state.activeCardFrame);
+      hint.textContent=isCurrent?"下方播放中":"▶ 點這裡播放";
+    }
+  });
+  maybeLoadVisible(el);
+}
+function maybeLoadVisible(el){
+  if(!cardMode)return;
+  el.querySelectorAll(".cardplayer").forEach(function(cp){
+    if(cp.closest(".panel-off")||cp.closest("li.ghost"))return;
+    var r=cp.getBoundingClientRect();
+    if(r.height>0&&r.bottom>-300&&r.top<window.innerHeight+300)loadCardPlayer(cp);
+  });
+}
+var cardObserver=("IntersectionObserver" in window)?new IntersectionObserver(function(entries){
+  entries.forEach(function(en){
+    var cp=en.target;
+    if(en.isIntersecting){cp.dataset.visible="1";loadCardPlayer(cp);}
+    else{
+      cp.dataset.visible="";
+      if(document.querySelectorAll("iframe.cardframe").length>6)unloadCardPlayer(cp);
+    }
+  });
+},{rootMargin:"300px 0px"}):null;
+function observeCardPlayers(el){
+  if(!cardObserver)return;
+  el.querySelectorAll(".cardplayer:not([data-observed])").forEach(function(cp){
+    cp.dataset.observed="1";cardObserver.observe(cp);
+  });
+}
+function unloadCardPlayer(cp){
+  var f=cp.querySelector("iframe.cardframe");
+  if(!f||f===state.activeCardFrame)return;
+  f.remove();
+}
+function enforceCardCap(keepCp){
+  /* Cap concurrent card iframes (~6): unload oldest off-screen ones. */
+  var frames=Array.prototype.slice.call(document.querySelectorAll("iframe.cardframe"));
+  frames.sort(function(a,b){return (+a.dataset.loadedAt||0)-(+b.dataset.loadedAt||0);});
+  var excess=frames.length-6;
+  for(var i=0;i<frames.length&&excess>0;i++){
+    var f=frames[i],cp=f.closest(".cardplayer");
+    if(f===state.activeCardFrame||cp===keepCp)continue;
+    if(cp&&cp.dataset.visible)continue;
+    f.remove();excess--;
+  }
+}
+function loadCardPlayer(cp,urgent){
+  if(!cp||cp.querySelector("iframe.cardframe")||cp.dataset.loading)return;
+  var track=findTrack(cp.dataset.cardplayer);
+  if(!track)return;
+  if(state.current&&state.current.bvid===track.bvid&&state.activeCardFrame)return;
+  cp.dataset.loading="1";
+  applyCidCache(track);
+  var mounted=false;
+  function mount(){
+    if(mounted)return;mounted=true;
+    delete cp.dataset.loading;
+    if(cp.querySelector("iframe.cardframe"))return;
+    if(state.current&&state.current.bvid===track.bvid&&state.activeCardFrame)return;
+    var f=document.createElement("iframe");
+    f.className="cardframe";
+    f.title="B 站播放器";
+    f.dataset.bvid=track.bvid;
+    f.dataset.loadedAt=Date.now();
+    f.setAttribute("allow","autoplay; encrypted-media; picture-in-picture; fullscreen");
+    f.setAttribute("allowfullscreen","");
+    f.setAttribute("referrerpolicy","origin");
+    f.addEventListener("focus",function(){setTimeout(checkCardTap,0);});
+    f.src=embedUrl(track,{poster:true});
+    cp.appendChild(f);
+    enforceCardCap(cp);
+  }
+  /* Prefer mounting with cid known (bare bvid sometimes gets the
+     unavailable slate), but never wait long: cover placeholder is
+     showing meanwhile, and cid prefetch usually beat us here. */
+  if(urgent||track.cid||!track.bvid||track.bvid.indexOf("BV")!==0){mount();return;}
+  var done=false;
+  function go(){if(!done){done=true;mount();}}
+  resolveCid(track,true).then(go,go);
+  setTimeout(go,900);
+}
+function renderAll(){
+  renderList($("results"),state.results);
+  renderList($("queueList"),state.queue,{queue:true});
+  renderList($("favList"),state.favs);
+  renderList($("historyList"),state.history);
+  $("queueEmpty").hidden=state.queue.length>0;
+  $("favEmpty").hidden=state.favs.length>0;
+  $("historyEmpty").hidden=state.history.length>0;
+  $("queueN").textContent=state.queue.length?state.queue.length:"";
+  $("favN").textContent=state.favs.length?state.favs.length:"";
+  $("queueInfo").textContent=state.current
+    ? ("佇列 "+(state.currentIndex+1)+" / "+state.queue.length+(state.shuffle?" · 隨機":"")+(state.loop?" · 循環":""))
+    : "";
+  $("favNow").classList.toggle("on",!!(state.current&&isFav(state.current.bvid)));
+  $("shuffleBtn").classList.toggle("on",state.shuffle);
+  $("loopBtn").classList.toggle("on",state.loop);
+}
+function findTrack(bvid){
+  var pools=[state.results,state.queue,state.favs,state.history];
+  for(var i=0;i<pools.length;i++)
+    for(var j=0;j<pools[i].length;j++)
+      if(pools[i][j].bvid===bvid)return pools[i][j];
+  return null;
+}
+
+/* ---------- playback ---------- */
+function embedUrl(t,opts){
+  opts=opts||{};
+  /* Bilibili's official share-embed form:
+     player.html?isOutside=true&aid=…&bvid=…&cid=…&p=1
+     A bare bvid sometimes gets the "無法正常播放" slate, so include
+     aid/cid whenever they are known (prefetched in the background,
+     see prefetchTracks).
+     Param spelling verified by fetching both players (2026-12-17):
+     - Desktop player.html SEARCH_PARAM knows aid/cid/bvid/seasonId/
+       episodeId/poster/autoplay/muted/t/p/page/danmaku/kind/refer;
+       booleans accept 'true'/'false' or 1/0.
+     - On mobile UA player.html redirects to
+       www.bilibili.com/blackboard/webplayer/mbplayer.html, whose
+       PLAYER_CONFIG knows autoplay/muted/danmakuClosed/onlyPoster/
+       quality/highQn/t/p/... and parses booleans as val==='true'
+       ONLY. So autoplay=1 was false on phones — the player sat on
+       the big play-button poster demanding a second tap — and
+       danmaku/high_quality were ignored there. 'true'/'false'
+       spelling is the only form both players honour, hence
+       autoplay=true&muted=false always (never muted autoplay: that
+       guarantees a second tap to unmute), danmaku=false for desktop
+       plus danmakuClosed=true for mobile. No playsinline or
+       high_quality param exists in either player.
+     Sound on iPhone, investigated 2026-12-17 by fetching mbplayer.html
+     and its bundles (wplayer.js, player-view-sdk.js) plus desktop
+     core.js: there is NO parent-to-player command channel at all —
+     zero postMessage calls and zero 'message' listeners in the mobile
+     bundles; desktop core.js has only a setImmediate polyfill and a
+     DRM-session listener. setVol()/unmute exists only on
+     window.player, unreachable cross-origin. PLAYER_CONFIG and
+     SEARCH_PARAM have no volume param (hasVolume/hasMuteButton are
+     never read by wplayer.js). When iOS refuses audible autoplay,
+     wplayer's errorHandler does "mute_abort": mute and retry, and
+     the mobile player has no unmute UI at all (muted is only ever
+     set true), so a muted start on iPhone stays muted. The one
+     autoplayMode value that avoids mute_abort, "unmuted", instead
+     shows a 播放失败 toast and sits paused — worse, not used.
+     Conclusion: sound on iOS can only start from a tap inside the
+     player frame. So the first iOS play mounts with autoplay=false
+     (opts.poster): the player's own big play button, one tap there
+     plays with sound guaranteed. After that tap is detected, later
+     tracks go back to autoplay=true&muted=false. opts.t resumes at
+     an approximate position (PLAYER_CONFIG/SEARCH_PARAM both know t)
+     for resuming at an offset. */
+  var parts=["isOutside=true"];
+  if(t.aid&&String(t.aid).indexOf("av")!==0)parts.push("aid="+encodeURIComponent(t.aid));
+  if(t.bvid&&t.bvid.indexOf("BV")===0)parts.push("bvid="+encodeURIComponent(t.bvid));
+  if(t.cid)parts.push("cid="+encodeURIComponent(t.cid));
+  parts.push("p=1","autoplay="+(opts.poster?"false":"true"),
+    "muted=false","danmaku=false","danmakuClosed=true");
+  if(opts.t&&opts.t>5)parts.push("t="+Math.floor(opts.t));
+  return "https://player.bilibili.com/player.html?"+parts.join("&");
+}
+function activeFrameEl(){return state.activeCardFrame||$("frame");}
+function mountFrame(track,opts){
+  opts=opts||{};
+  /* Reuse the one persistent iframe (declared in markup with
+     allow="autoplay; encrypted-media; picture-in-picture;
+     fullscreen" and referrerpolicy="origin" — the mobile player
+     refuses to start with no referrer) and change its src
+     synchronously inside the tap handler. Keeping the same element
+     means its autoplay delegation and on-screen, expanded layout
+     are already established before navigation, instead of a fresh
+     browsing context created mid-gesture; the src change itself
+     still happens inside the gesture so activation carries to the
+     player. Caller expands the player first; force a reflow so the
+     expanded size is committed before the player loads and decides
+     whether it is visible enough to autoplay. */
+  var f=activeFrameEl();
+  void $("frameWrap").offsetHeight;
+  state.mountAt=Date.now();
+  state.mountOffset=opts.t||0;
+  state.posterPending=!!opts.poster;
+  f.src=embedUrl(track,opts);
+}
+/* iOS first play: poster + sound bar (see embedUrl comment). The bar
+   hides once a tap inside the player is detected, or via its
+   已經有聲音了 button if detection misses. */
+function showSoundBar(){
+  $("soundBar").classList.add("show");
+  $("frameWrap").classList.add("needtap");
+  if(state.activeCardFrame)state.activeCardFrame.classList.add("needtap");
+  refreshPromoted();
+}
+function hideSoundBar(){
+  $("soundBar").classList.remove("show");
+  $("frameWrap").classList.remove("needtap");
+  if(state.activeCardFrame)state.activeCardFrame.classList.remove("needtap");
+  refreshPromoted();
+}
+function markSoundUnlocked(){
+  if(state.soundUnlocked)return;
+  state.soundUnlocked=true;
+  hideSoundBar();
+  if(state.posterPending){
+    /* Playback effectively starts at the in-player tap, so restart
+       the auto-next estimate from now instead of from mount. */
+    state.posterPending=false;
+    scheduleAutoNext();
+  }
+}
+/* A tap inside a cross-origin player moves focus into its iframe:
+   the parent window blurs and activeElement becomes the frame. That
+   is the only signal available (no message API), and it is enough
+   to know the user tapped inside that card's player — which on iOS
+   is exactly the gesture that starts playback WITH sound. */
+function checkCardTap(){
+  var ae=document.activeElement;
+  if(ae&&ae.classList&&ae.classList.contains("cardframe")){
+    var t=findTrack(ae.dataset.bvid);
+    if(t)startFromCard(t,ae);
+  }else if(ae===$("frame")){
+    markSoundUnlocked();
+  }
+}
+window.addEventListener("blur",function(){
+  setTimeout(checkCardTap,0);
+  setTimeout(checkCardTap,350);
+});
+if(cardMode)setInterval(checkCardTap,700);
+/* Promote the tapped card iframe over the bottom player with CSS
+   only (position:fixed + measured geometry). No DOM reparenting:
+   moving an iframe in the DOM reloads it and would kill playback.
+   CSS resize does not reload. Collapsed = mini fixed player, so
+   scrolling / tab switches never hide the playing frame. */
+function positionPromoted(){
+  var f=state.activeCardFrame;
+  if(!f)return;
+  f.classList.add("promoted");
+  if(state.expanded){
+    f.classList.remove("mini");
+    var r=$("frameWrap").getBoundingClientRect();
+    f.style.left=r.left+"px";f.style.top=r.top+"px";
+    f.style.right="auto";f.style.bottom="auto";
+    f.style.width=r.width+"px";f.style.height=r.height+"px";
+  }else{
+    f.classList.add("mini");
+    var w=Math.min(window.innerWidth*0.46,220);
+    f.style.left="auto";f.style.top="auto";f.style.right="12px";
+    f.style.bottom=($("player").offsetHeight+12)+"px";
+    f.style.width=w+"px";f.style.height=(w*9/16)+"px";
+  }
+}
+function refreshPromoted(){
+  if(!state.activeCardFrame)return;
+  requestAnimationFrame(positionPromoted);
+}
+window.addEventListener("resize",refreshPromoted);
+if("ResizeObserver" in window){
+  var ro=new ResizeObserver(function(){refreshPromoted();});
+  /* observed after DOM ready below via initCardMode */
+  window.__playerRO=ro;
+}
+function releaseActiveFrame(){
+  var f=state.activeCardFrame;
+  if(!f)return;
+  var old=findTrack(f.dataset.bvid);
+  var li=f.closest("li");
+  state.activeCardFrame=null;
+  document.body.classList.remove("cardplaying");
+  f.classList.remove("promoted","mini","needtap");
+  f.style.cssText="";
+  if(li&&li.classList.contains("ghost")){
+    f.remove();
+  }else if(old){
+    /* Back to being that card's poster, ready for a one-tap replay. */
+    f.src=embedUrl(old,{poster:true});
+  }else{
+    f.src="about:blank";
+  }
+}
+function startFromCard(track,iframe){
+  if(state.activeCardFrame===iframe){markSoundUnlocked();return;}
+  if(state.current&&state.current.bvid===track.bvid&&state.activeCardFrame){
+    /* Duplicate card for the playing track: stop this poster copy. */
+    iframe.src="about:blank";
+    setExpanded(true);
+    return;
+  }
+  releaseActiveFrame();
+  track.blocked=false;
+  state.activeCardFrame=iframe;
+  document.body.classList.add("cardplaying");
+  if($("frame").src&&$("frame").src.indexOf("about:blank")<0)$("frame").src="about:blank";
+  state.current=track;
+  var idx=state.queue.findIndex(function(t){return t.bvid===track.bvid;});
+  if(idx<0){state.queue.push(track);idx=state.queue.length-1;}
+  state.currentIndex=idx;
+  state.playToken++;
+  state.soundUnlocked=true; /* the tap was inside the player */
+  state.posterPending=false;
+  state.mountAt=Date.now();state.mountOffset=0;
+  $("queueHint").hidden=true;
+  $("player").classList.add("show");
+  setExpanded(true);
+  hideSoundBar();
+  $("nowTitle").textContent=track.title||track.bvid||"";
+  $("nowSub").textContent=[track.author,track.duration,track.bvid].filter(Boolean).join(" · ");
+  var nc=$("nowCover");
+  if(track.pic){nc.src=track.pic;nc.style.display="";}else{nc.removeAttribute("src");nc.style.display="none";}
+  state.history=[track].concat(state.history.filter(function(t){return t.bvid!==track.bvid;})).slice(0,50);
+  saveAll();renderAll();scheduleAutoNext();updateMediaSession();
+  refreshPromoted();
+  var qi=state.currentIndex;
+  prefetchTracks([state.queue[qi+1],state.queue[qi-1],state.queue[qi+2]].filter(Boolean),3);
+}
+function mountForPlay(track){
+  var poster=isIOS&&!state.soundUnlocked;
+  mountFrame(track,{poster:poster});
+  if(poster)showSoundBar();else hideSoundBar();
+}
+/* cid cache: persisted so repeat plays and queue neighbours mount
+   with full aid/cid params immediately, no lookup on the tap path. */
+var cidCache=store("biliplayer.cidCache")||{};
+function applyCidCache(t){
+  if(t&&t.bvid&&cidCache[t.bvid]){
+    if(!t.cid)t.cid=cidCache[t.bvid].cid;
+    if(!t.aid&&cidCache[t.bvid].aid)t.aid=cidCache[t.bvid].aid;
+  }
+  return t;
+}
+function saveCidCache(t){
+  if(!t.bvid||!t.cid)return;
+  cidCache[t.bvid]={cid:t.cid,aid:t.aid||"",t:Date.now()};
+  var keys=Object.keys(cidCache);
+  if(keys.length>300){
+    keys.sort(function(a,b){return cidCache[a].t-cidCache[b].t;});
+    keys.slice(0,keys.length-300).forEach(function(k){delete cidCache[k];});
+  }
+  store("biliplayer.cidCache",cidCache);
+}
+var cidInflight={},lightProxyIdx=0;
+function resolveCid(track,light){
+  /* pagelist via the proxy routes; also fills duration/title for
+     pasted BV numbers. Resolves false when the video looks
+     deleted/unavailable, null when lookup just failed.
+     light=true (background prefetch) uses a single rotating proxy
+     so prefetching a page of results doesn't fire 4x requests per
+     track and trip proxy/Bilibili rate limits; the tap path uses
+     the full proxy race. In-flight lookups are deduped by bvid. */
+  applyCidCache(track);
+  if(track.cid)return Promise.resolve(true);
+  if(!track.bvid||track.bvid.indexOf("BV")!==0)return Promise.resolve(null);
+  if(cidInflight[track.bvid])return cidInflight[track.bvid];
+  var url="https://api.bilibili.com/x/player/pagelist?bvid="+
+    encodeURIComponent(track.bvid);
+  var get;
+  if(light){
+    var proxy=PROXIES[lightProxyIdx++%PROXIES.length];
+    get=fetchTimeout(proxy.make(url),7000).then(function(r){
+      if(!r.ok)throw new Error("http "+r.status);
+      return r.json();
+    });
+  }else{
+    get=proxyJson(url);
+  }
+  var lookup=get.then(function(d){
+    var page=d&&d.data&&d.data[0];
+    if(!page||!page.cid)return false;
+    track.cid=page.cid;
+    if(page.duration&&!track.durationSec){
+      track.durationSec=page.duration;
+      track.duration=Math.floor(page.duration/60)+":"+("0"+(page.duration%60)).slice(-2);
+    }
+    if(page.part&&(!track.title||track.title===track.bvid))track.title=page.part;
+    saveCidCache(track);
+    return true;
+  }).catch(function(){return null;});
+  var timeout=new Promise(function(res){setTimeout(function(){res(null);},7000);});
+  var p=Promise.race([lookup,timeout]).then(function(v){
+    delete cidInflight[track.bvid];
+    return v;
+  });
+  cidInflight[track.bvid]=p;
+  return p;
+}
+/* Background cid prefetch: after search renders (and for queue
+   neighbours / saved lists) so tapping a track never waits on a
+   lookup before the player mounts. Max 3 concurrent, each track
+   prefetched at most once per page load. */
+var prefetchQueue=[],prefetchActive=0,prefetchSeen={};
+function prefetchTracks(tracks,limit){
+  (tracks||[]).slice(0,limit||10).forEach(function(t){
+    applyCidCache(t);
+    if(!t||t.cid||!t.bvid||t.bvid.indexOf("BV")!==0||prefetchSeen[t.bvid])return;
+    prefetchSeen[t.bvid]=1;
+    prefetchQueue.push(t);
+  });
+  pumpPrefetch();
+}
+function pumpPrefetch(){
+  while(prefetchActive<3&&prefetchQueue.length){
+    var t=prefetchQueue.shift();
+    prefetchActive++;
+    resolveCid(t,true).then(prefetchDone,prefetchDone);
+  }
+}
+function prefetchDone(){
+  prefetchActive--;
+  pumpPrefetch();
+}
+function playTrack(track,indexInQueue,opts){
+  opts=opts||{};
+  applyCidCache(track);
+  if(cardMode&&!state.activeCardFrame){
+    /* No playing card frame yet (e.g. pasted BV): never mount the
+       bottom poster here — that is the second-tap flow. Put the
+       track's card in front of the user; one tap on its player
+       starts it with sound. */
+    var qi2=state.queue.findIndex(function(t){return t.bvid===track.bvid;});
+    if(qi2<0){state.queue.push(track);qi2=state.queue.length-1;}
+    saveAll();gotoTab("queue");renderAll();
+    $("queueHint").hidden=false;
+    setTimeout(function(){
+      var cp=document.querySelector('#queueList .cardplayer[data-cardplayer="'+track.bvid+'"]');
+      if(cp){
+        cp.scrollIntoView({block:"center"});
+        loadCardPlayer(cp,true);
+      }
+    },60);
+    return;
+  }
+  state.current=track;
+  state.currentIndex=(typeof indexInQueue==="number")?indexInQueue
+    :state.queue.findIndex(function(t){return t.bvid===track.bvid;});
+  var token=++state.playToken;
+  $("player").classList.add("show");
+  setExpanded(true);
+  /* One tap = playing with sound wherever the platform allows it:
+     mount synchronously in this handler, cid or not (prefetch
+     normally has it ready), autoplay=true&muted=false. The exception
+     is iOS before the first in-player tap: audible autoplay is
+     refused there and the mobile player then mutes itself with no
+     unmute UI (see embedUrl), so mountForPlay mounts the poster
+     instead and the sound bar points at its big play button — one
+     tap there is the only way iOS lets sound start. */
+  mountForPlay(track);
+  if(!track.cid){
+    resolveCid(track).then(function(ok){
+      if(token!==state.playToken)return; /* user already skipped */
+      /* Do not reload the iframe now that cid is known: reloading
+         would restart playback and lose the tap's activation. The
+         cid is cached, so the next play mounts with full params. */
+      if(state.current===track){
+        $("nowTitle").textContent=track.title||track.bvid||"";
+        $("nowSub").textContent=[track.author,track.duration,track.bvid].filter(Boolean).join(" · ");
+        saveAll();renderAll();scheduleAutoNext();
+      }
+    });
+  }
+  /* Prefetch neighbours so next/previous also mount instantly. */
+  var qi=state.currentIndex;
+  if(qi>=0)prefetchTracks([state.queue[qi+1],state.queue[qi-1],
+    state.queue[qi+2]].filter(Boolean),3);
+  $("nowTitle").textContent=track.title||track.bvid||"";
+  $("nowSub").textContent=[track.author,track.duration,track.bvid].filter(Boolean).join(" · ");
+  var nc=$("nowCover");
+  if(track.pic){nc.src=track.pic;nc.style.display="";}else{nc.removeAttribute("src");nc.style.display="none";}
+  state.history=[track].concat(state.history.filter(function(t){return t.bvid!==track.bvid;})).slice(0,50);
+  saveAll();renderAll();scheduleAutoNext();updateMediaSession();refreshPromoted();
+}
+function setExpanded(v){
+  state.expanded=v;
+  $("player").classList.toggle("expanded",v);
+  $("toggleExpand").textContent=v?"收起":"展開";
+  if(!v)hideSoundBar();
+  else if(state.posterPending)showSoundBar();
+  positionPromoted();
+  refreshPromoted();
+}
+function scheduleAutoNext(){
+  if(state.autoTimer)clearTimeout(state.autoTimer);
+  state.autoTimer=null;
+  var t=state.current;
+  if(!t||!t.durationSec)return;
+  state.autoTimer=setTimeout(function(){
+    if(state.loop&&!t.blocked){playTrack(t,state.currentIndex,{keepCollapsed:true});return;}
+    step(1,true);
+  },(t.durationSec+4)*1000);
+}
+function step(dir,auto){
+  if(!state.queue.length)return;
+  var playable=state.queue.map(function(t,i){return t.blocked?-1:i;})
+    .filter(function(i){return i>=0;});
+  if(!playable.length)return;
+  var idx;
+  if(state.shuffle&&playable.length>1){
+    do{idx=playable[Math.floor(Math.random()*playable.length)];}
+    while(idx===state.currentIndex);
+  }else{
+    if(auto&&dir>0&&!playable.some(function(i){return i>state.currentIndex;}))return;
+    idx=state.currentIndex;
+    for(var n=0;n<state.queue.length;n++){
+      idx+=dir;
+      if(idx>=state.queue.length)idx=0;
+      if(idx<0)idx=state.queue.length-1;
+      if(!state.queue[idx].blocked)break;
+    }
+    if(state.queue[idx].blocked)return;
+  }
+  playTrack(state.queue[idx],idx,{keepCollapsed:!!auto});
+}
+function updateMediaSession(){
+  if(!("mediaSession" in navigator)||!state.current)return;
+  try{
+    navigator.mediaSession.metadata=new MediaMetadata({
+      title:state.current.title||state.current.bvid,
+      artist:state.current.author||"Bilibili",
+      artwork:state.current.pic?[{src:state.current.pic}]:[]
+    });
+    navigator.mediaSession.setActionHandler("nexttrack",function(){step(1);});
+    navigator.mediaSession.setActionHandler("previoustrack",function(){step(-1);});
+    navigator.mediaSession.playbackState="playing";
+  }catch(e){}
+}
+
+/* ---------- actions ---------- */
+function toggleFav(track){
+  if(isFav(track.bvid))state.favs=state.favs.filter(function(t){return t.bvid!==track.bvid;});
+  else state.favs=[track].concat(state.favs);
+  saveAll();renderAll();
+}
+document.querySelector("main").addEventListener("click",function(e){
+  var cp=e.target.closest(".cardplayer");
+  if(cp&&!cp.querySelector("iframe.cardframe"))loadCardPlayer(cp,true);
+  var btn=e.target.closest("[data-act]");
+  if(!btn)return;
+  var li=btn.closest("[data-bvid]");
+  var track=findTrack(li.getAttribute("data-bvid"));
+  if(!track)return;
+  var act=btn.getAttribute("data-act");
+  if(act==="play"){
+    track.blocked=false; /* explicit retry */
+    var idx=state.queue.findIndex(function(t){return t.bvid===track.bvid;});
+    if(idx<0){state.queue.push(track);idx=state.queue.length-1;saveAll();}
+    playTrack(track,idx);
+  }else if(act==="add"){
+    if(!state.queue.some(function(t){return t.bvid===track.bvid;})){
+      state.queue.push(track);saveAll();renderAll();
+    }
+    prefetchTracks([track],1);
+    btn.innerHTML=ICONS.heartFill.replace("currentColor","var(--pink)");
+    setTimeout(renderAll,600);
+  }else if(act==="remove"){
+    var qi=state.queue.findIndex(function(t){return t.bvid===track.bvid;});
+    state.queue.splice(qi,1);
+    if(qi<state.currentIndex)state.currentIndex--;
+    saveAll();renderAll();
+  }else if(act==="fav"){
+    toggleFav(track);
+  }
+});
+function gotoTab(name){
+  document.querySelectorAll(".tab").forEach(function(t){
+    t.setAttribute("aria-selected",t.getAttribute("data-tab")===name?"true":"false");
+  });
+  ["search","queue","fav","history"].forEach(function(n){
+    var panel=$("panel-"+n);
+    panel.removeAttribute("hidden");
+    panel.classList.toggle("panel-off",n!==name);
+  });
+  refreshPromoted();
+  setTimeout(function(){maybeLoadVisible($("panel-"+name));},60);
+}
+document.querySelectorAll(".tab").forEach(function(tab){
+  tab.addEventListener("click",function(){gotoTab(tab.getAttribute("data-tab"));});
+});
+$("clearQueue").addEventListener("click",function(){
+  state.queue=state.current?[state.current]:[];
+  state.currentIndex=state.current?0:-1;
+  saveAll();renderAll();
+});
+$("clearHistory").addEventListener("click",function(){
+  state.history=[];saveAll();renderAll();
+});
+$("toggleExpand").addEventListener("click",function(){setExpanded(!state.expanded);});
+$("closePlayer").addEventListener("click",function(){
+  state.playToken++;
+  releaseActiveFrame();
+  $("frame").src="about:blank";
+  $("player").classList.remove("show");
+  state.current=null;state.currentIndex=-1;state.posterPending=false;
+  if(state.autoTimer)clearTimeout(state.autoTimer);
+  hideSoundBar();
+  renderAll();
+});
+$("soundOk").addEventListener("click",markSoundUnlocked);
+$("nextBtn").addEventListener("click",function(){step(1);});
+$("prevBtn").addEventListener("click",function(){step(-1);});
+$("shuffleBtn").addEventListener("click",function(){state.shuffle=!state.shuffle;renderAll();});
+$("loopBtn").addEventListener("click",function(){state.loop=!state.loop;renderAll();scheduleAutoNext();});
+$("favNow").addEventListener("click",function(){if(state.current)toggleFav(state.current);});
+$("reloadBtn").addEventListener("click",function(){
+  if(state.current){mountForPlay(state.current);scheduleAutoNext();}
+});
+
+/* ---------- search UI ---------- */
+function doSearch(keyword,append){
+  if(state.loading)return;
+  state.loading=true;
+  var status=$("searchStatus"),more=$("moreBtn"),btn=$("searchBtn");
+  status.hidden=false;
+  btn.disabled=true;more.disabled=true;
+  if(!append){
+    state.keyword=keyword;state.page=1;state.results=[];renderAll();
+    status.innerHTML='<span class="spinner"></span>正在 B 站搜尋「'+esc(keyword)+'」…';
+    more.hidden=true;
+    var skel="";
+    for(var i=0;i<5;i++)skel+='<li class="skel"><div class="blk cov"></div>'+
+      '<div class="lines"><div class="blk l1"></div><div class="blk l2"></div></div></li>';
+    $("results").innerHTML=skel;
+  }else{
+    status.innerHTML='<span class="spinner"></span>載入更多…';
+  }
+  searchBilibili(state.keyword,state.page).then(function(res){
+    var items=res.items;
+    var seen={};state.results.forEach(function(t){seen[t.bvid]=1;});
+    var fresh=items.filter(function(t){return !seen[t.bvid];});
+    fresh.forEach(applyCidCache);
+    state.results=state.results.concat(fresh);
+    status.innerHTML="「<b>"+esc(state.keyword)+"</b>」共 "+state.results.length+
+      " 筆（第 "+state.page+" 頁）"+(res.fromCache?"，快取結果":"")+
+      (cardMode?"。點卡片左邊小播放器，一次就有聲播放。":"。點播放就在這一頁播。")+
+      '<span class="diag">route: '+esc(res.via||"?")+"</span>";
+    more.hidden=fresh.length===0;
+    renderAll();
+    /* Prefetch cid for the visible results in the background so a
+       tap mounts the player instantly with full params. */
+    setTimeout(function(){prefetchTracks(fresh,12);},250);
+  }).catch(function(err){
+    if(!append)renderAll(); /* clear skeleton */
+    var diag=(err&&err.diag&&err.diag.length)?err.diag.join(" | "):"no route responded";
+    status.innerHTML="搜尋暫時失敗（B 站或代理限制）。可以再試一次，或在上方貼上 BV 號 / 影片連結直接播放。"+
+      '<span class="diag">diag: '+esc(diag)+"</span>";
+    more.hidden=true;
+  }).then(function(){
+    state.loading=false;btn.disabled=false;more.disabled=false;
+  });
+}
+$("searchForm").addEventListener("submit",function(e){
+  e.preventDefault();
+  var kw=$("keyword").value.trim();
+  if(kw){gotoTab("search");doSearch(kw,false);}
+});
+/* Search as you type: fires 800ms after typing stops (not mid-IME),
+   so results are usually there before you reach for the button. */
+var typeTimer=null,composing=false;
+function scheduleTypeSearch(){
+  if(typeTimer)clearTimeout(typeTimer);
+  typeTimer=setTimeout(function(){
+    var kw=$("keyword").value.trim();
+    if(composing||kw.length<2||kw===state.keyword)return;
+    if(state.loading){scheduleTypeSearch();return;}
+    gotoTab("search");
+    doSearch(kw,false);
+  },800);
+}
+$("keyword").addEventListener("compositionstart",function(){composing=true;});
+$("keyword").addEventListener("compositionend",function(){composing=false;scheduleTypeSearch();});
+$("keyword").addEventListener("input",function(){if(!composing)scheduleTypeSearch();});
+$("moreBtn").addEventListener("click",function(){
+  state.page++;doSearch(state.keyword,true);
+});
+$("pasteForm").addEventListener("submit",function(e){
+  e.preventDefault();
+  var v=$("pasteInput").value.trim();
+  var m=v.match(/BV[0-9A-Za-z]{10}/);
+  var av=v.match(/(?:av|\/video\/av)(\d+)/i);
+  if(!m&&!av){
+    $("searchStatus").hidden=false;
+    $("searchStatus").textContent="看不出 BV 號，請貼上像 BV1xx411c7mD 的號碼或完整的 B 站影片連結。";
+    return;
+  }
+  var track=m
+    ? {bvid:m[0],title:m[0],author:"",pic:"",play:0,duration:"",durationSec:0}
+    : {bvid:"av"+av[1],aid:av[1],title:"av"+av[1],author:"",pic:"",play:0,duration:"",durationSec:0};
+  var idx=state.queue.findIndex(function(t){return t.bvid===track.bvid;});
+  if(idx<0){state.queue.push(track);idx=state.queue.length-1;}
+  playTrack(track,idx);
+  if(m){ /* best-effort: fill title/cover/duration */
+    proxyJson("https://api.bilibili.com/x/web-interface/view?bvid="+m[0]).then(function(d){
+      var v2=d&&d.data;if(!v2)return;
+      track.title=v2.title||track.title;
+      track.author=(v2.owner&&v2.owner.name)||"";
+      track.pic=v2.pic||"";
+      track.durationSec=v2.duration||0;
+      var s=track.durationSec;
+      track.duration=s?Math.floor(s/60)+":"+("0"+(s%60)).slice(-2):"";
+      if(state.current&&state.current.bvid===track.bvid){
+        $("nowTitle").textContent=track.title;
+        $("nowSub").textContent=[track.author,track.duration,track.bvid].filter(Boolean).join(" · ");
+        if(track.pic){$("nowCover").src=track.pic;$("nowCover").style.display="";}
+        scheduleAutoNext();updateMediaSession();
+      }
+      saveAll();renderAll();
+    }).catch(function(){});
+  }
+  $("pasteInput").value="";
+});
+
+if(cardMode){
+  document.body.classList.add("cardmode");
+  if(window.__playerRO){
+    window.__playerRO.observe($("player").querySelector(".inner"));
+    window.__playerRO.observe($("frameWrap"));
+  }
+}
+renderAll();
+/* Warm the cid cache for saved lists so queue/fav/history taps are
+   instant too; delayed so first paint and any search go first. */
+setTimeout(function(){
+  prefetchTracks(state.queue.concat(state.favs,state.history),10);
+},900);
+</script>
+</body>
+</html>
