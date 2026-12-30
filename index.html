@@ -16,9 +16,6 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Michroma&family=Rajdhani:wght@600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
 <link rel="preconnect" href="https://open.douyin.com">
-<link rel="preconnect" href="https://corsproxy.site" crossorigin>
-<link rel="dns-prefetch" href="https://corsproxy.link">
-<link rel="dns-prefetch" href="https://api.allorigins.win">
 <title>LINK START</title>
 <style>
   /* LINK START — Sword Art Online system UI over Aincrad.
@@ -110,10 +107,6 @@
   /* ---------- status / empty state ---------- */
   .status{color:#e8f6ff;font-size:15px;font-weight:700;margin:16px 4px 6px;line-height:1.65;
     text-shadow:0 1px 8px rgba(0,0,0,.7)}
-  .spinner{display:inline-block;width:15px;height:15px;border:2px solid rgba(255,255,255,.35);
-    border-top-color:var(--orange);border-right-color:var(--cyan);border-radius:50%;
-    vertical-align:-3px;margin-right:8px;animation:spin .8s linear infinite}
-  @keyframes spin{to{transform:rotate(360deg)}}
   /* empty-state: Aincrad medallion + crossed swords */
   .hero{margin:40px auto 20px;text-align:center;pointer-events:none;user-select:none}
   .hero-medal{position:relative;width:216px;height:216px;margin:0 auto}
@@ -244,6 +237,21 @@
     box-shadow:0 0 0 2px rgba(34,184,221,.65),0 16px 38px rgba(2,14,28,.4)}
   #player.expanded.portrait #frameWrap{aspect-ratio:9/16;
     width:min(76vw,max(160px,calc((100dvh - 245px - var(--safe-b))*9/16)))}
+  /* Fresh track, not yet tapped: iOS only lets sound start from a
+     tap inside the Douyin player itself, so the expanded video
+     area pulses with an orange system frame until that tap lands
+     (window blur when the iframe takes focus). No overlay — it
+     would block the very tap that unmutes. */
+  #player.expanded.needs-tap #frameWrap{
+    box-shadow:0 0 0 3px var(--orange),0 0 0 6px rgba(245,154,35,.35),
+      0 16px 38px rgba(2,14,28,.4);
+    animation:tapPulse 1.6s ease-in-out infinite}
+  @keyframes tapPulse{
+    0%,100%{box-shadow:0 0 0 3px var(--orange),0 0 0 5px rgba(245,154,35,.25),0 16px 38px rgba(2,14,28,.4)}
+    50%{box-shadow:0 0 0 3px var(--orange),0 0 0 11px rgba(245,154,35,.45),0 16px 38px rgba(2,14,28,.4)}}
+  @media (prefers-reduced-motion: reduce){
+    #player.expanded.needs-tap #frameWrap{animation:none}
+  }
   .nowrow{display:flex;align-items:center;gap:12px}
   .nowmeta{flex:1;min-width:0}
   .nowtitle{font-weight:800;font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -296,7 +304,7 @@
       justify-content:flex-end}
   }
   @media (prefers-reduced-motion: reduce){
-    .eq i,.spinner{animation:none}
+    .eq i{animation:none}
     .eq i{height:10px}
     button,.track,#player{transition:none}
   }
@@ -387,31 +395,6 @@ function esc(s){
   return String(s == null ? "" : s)
     .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
     .replace(/"/g,"&quot;").replace(/'/g,"&#39;");
-}
-
-/* fetch with a timeout, for the title API and short-link proxies. */
-function fetchTimeout(url, ms){
-  var ctrl = null;
-  try {
-    ctrl = new AbortController();
-  } catch (e) {
-    ctrl = null;
-  }
-  var timer = setTimeout(function(){
-    if (ctrl) ctrl.abort();
-  }, ms || 10000);
-  var opts = {};
-  if (ctrl) opts.signal = ctrl.signal;
-  function done(){
-    clearTimeout(timer);
-  }
-  return fetch(url, opts).then(function(r){
-    done();
-    return r;
-  }, function(e){
-    done();
-    throw e;
-  });
 }
 
 /* ---------- storage ----------
@@ -638,8 +621,14 @@ function showDouyinPlayer(track){
   var holder = $("douyinFrame");
   holder.innerHTML = "";
   var iframe = document.createElement("iframe");
+  /* autoplay=0 on purpose: on iOS a cross-origin iframe that
+     autoplays with sound gets blocked or muted, which is exactly
+     the "沒聲音" report. With autoplay off, the official player
+     shows its own play button and the tap on the video itself is
+     the user gesture iOS requires, so sound starts on that tap.
+     The allow="autoplay" permission below stays either way. */
   iframe.src = "https://open.douyin.com/player/video?vid=" +
-    encodeURIComponent(track.id) + "&autoplay=1";
+    encodeURIComponent(track.id) + "&autoplay=0";
   iframe.title = track.title || "抖音影片";
   iframe.setAttribute("referrerpolicy", "unsafe-url");
   iframe.setAttribute("allowfullscreen", "");
@@ -722,10 +711,26 @@ function updateMediaSession(track){
     /* Media Session is a bonus; ignore unsupported browsers. */
   }
   setupMediaSessionHandlers();
-  /* Autoplay was requested; the embed confirms nothing, so the
-     lock screen shows the track as playing. */
-  setMediaPlaybackState("playing");
+  /* autoplay=0: nothing is playing until the video itself is
+     tapped, so the lock screen must not claim otherwise. The
+     window-blur listener below flips this once that tap lands. */
+  if ($("player").classList.contains("needs-tap")) {
+    setMediaPlaybackState("paused");
+  } else {
+    setMediaPlaybackState("playing");
+  }
 }
+
+/* A tap inside the cross-origin Douyin iframe blurs this window
+   and focuses the iframe — that is the tap that starts sound.
+   Drop the pulsing frame and report playing from then on. */
+window.addEventListener("blur", function(){
+  var bar = $("player");
+  if (!bar.classList.contains("needs-tap")) return;
+  if (document.activeElement !== douyinIframe()) return;
+  bar.classList.remove("needs-tap");
+  setMediaPlaybackState("playing");
+});
 
 /* ---------- picture in picture / fullscreen ---------- */
 /* One fullscreen attempt on one element. Resolves true when the
@@ -800,10 +805,23 @@ document.addEventListener("visibilitychange", function(){
 });
 
 /* ---------- queue playback ---------- */
-function playAt(index){
+/* Expand to the big video area. Starting a track by tapping it
+   (paste, queue, favorites, history) always expands, because the
+   tap that starts sound has to land on the Douyin video itself —
+   the collapsed strip thumbnail is far too small for that.
+   Prev / next pass shouldExpand=false and simply keep whatever
+   state the player is already in. */
+function expandPlayer(){
+  $("player").classList.add("expanded");
+  $("toggleExpand").textContent = "收起";
+}
+function playAt(index, shouldExpand){
   if (index < 0 || index >= queue.length) return;
   currentIndex = index;
   var track = queue[index];
+  if (shouldExpand) expandPlayer();
+  /* Every fresh iframe needs that one tap inside it for sound. */
+  $("player").classList.add("needs-tap");
   showDouyinPlayer(track);
   recent = recent.filter(function(t){
     return t.id !== track.id;
@@ -813,13 +831,6 @@ function playAt(index){
   saveAll();
   renderAll();
   updateMediaSession(track);
-  if (!track.title || track.title === "抖音影片" || track.title === track.id) {
-    fetchDouyinMeta(track.id).then(function(meta){
-      applyMeta(track.id, meta);
-    }).catch(function(){
-      /* Title API unreachable: keep the placeholder, keep playing. */
-    });
-  }
 }
 
 function playNow(track){
@@ -831,13 +842,13 @@ function playNow(track){
       if (track.title !== track.id && track.title !== "抖音影片") {
         queue[i] = track;
       }
-      playAt(i);
+      playAt(i, true);
       return;
     }
   }
   var insertAt = currentIndex + 1;
   queue.splice(insertAt, 0, track);
-  playAt(insertAt);
+  playAt(insertAt, true);
 }
 
 function step(dir){
@@ -863,38 +874,14 @@ function step(dir){
   playAt(0);
 }
 
-function applyMeta(id, meta){
-  if (!meta || !meta.title) return;
-  var lists = [queue, favorites, recent];
-  lists.forEach(function(list){
-    list.forEach(function(t){
-      if (t.id === id) {
-        t.title = meta.title;
-        if (meta.author) t.author = meta.author;
-        if (meta.vw) t.vw = meta.vw;
-        if (meta.vh) t.vh = meta.vh;
-      }
-    });
-  });
-  saveAll();
-  renderAll();
-  var cur = currentTrack();
-  if (cur && cur.id === id) {
-    updateMediaSession(cur);
-    var iframe = douyinIframe();
-    if (iframe) {
-      iframe.title = meta.title;
-    }
-  }
-}
-
 /* ---------- paste a Douyin link ----------
    Recognised: douyin.com/video/{19-digit id},
    iesdouyin.com/share/video/{id}, open.douyin.com/player/video?vid={id},
    douyin.com/user/...?modal_id={id}, a bare 19-digit id, and whole
-   share text with the link inside it. v.douyin.com short links are
-   resolved through CORS proxies; if that fails we say so plainly
-   instead of pretending it worked. */
+   share text with the link inside it. A v.douyin.com short link
+   carries no video id and resolving it from a static page would
+   mean handing the pasted link to a third-party proxy, so we ask
+   for the full link instead; pasted links go only to Douyin. */
 function douyinIdFromText(text){
   var patterns = [
     /(?:douyin\.com\/(?:share\/)?video\/|iesdouyin\.com\/share\/video\/)(\d{19})/,
@@ -967,103 +954,16 @@ function parseDouyinLink(text){
   return null;
 }
 
-function findDouyinIdInHtml(html, finalUrl){
-  if (finalUrl) {
-    var fromUrl = parseDouyinLink(finalUrl);
-    if (fromUrl && fromUrl.videoId) return fromUrl.videoId;
-  }
-  var text = String(html || "");
-  var patterns = [
-    /share\/video\/(\d{19})/,
-    /douyin\.com\/video\/(\d{19})/,
-    /[?&]modal_id=(\d{19})/,
-    /"aweme_id"\s*:\s*"(\d{19})"/,
-    /\/video\/(\d{19})/
-  ];
-  for (var i = 0; i < patterns.length; i++) {
-    var m = text.match(patterns[i]);
-    if (m) return m[1];
-  }
-  return null;
-}
-
-function resolveDouyinShortLink(shortUrl){
-  var routes = [
-    "https://corsproxy.site/?url=" + encodeURIComponent(shortUrl),
-    "https://corsproxy.link/?" + encodeURIComponent(shortUrl),
-    "https://api.allorigins.win/raw?url=" + encodeURIComponent(shortUrl)
-  ];
-  var attempt = function(i){
-    if (i >= routes.length) {
-      return Promise.reject(new Error("short link unresolved"));
-    }
-    return fetchTimeout(routes[i], 9000)
-      .then(function(r){
-        var finalUrl = r.url || "";
-        return r.text().then(function(html){
-          var id = findDouyinIdInHtml(html, finalUrl);
-          if (!id) throw new Error("no video id in response");
-          return id;
-        });
-      })
-      .catch(function(){
-        return attempt(i + 1);
-      });
-  };
-  return attempt(0);
-}
-
-/* Official title API; it sends no CORS headers, so it goes
-   through the same proxies as short-link resolution. Any failure
-   just keeps the placeholder title — playback never waits on it. */
-function fetchDouyinMeta(id){
-  var api = "https://open.douyin.com/api/douyin/v1/video/" +
-    "get_iframe_by_video?video_id=" + encodeURIComponent(id);
-  var routes = [
-    "https://corsproxy.site/?url=" + encodeURIComponent(api),
-    "https://corsproxy.link/?" + encodeURIComponent(api)
-  ];
-  var attempt = function(i){
-    if (i >= routes.length) {
-      return Promise.reject(new Error("douyin title unavailable"));
-    }
-    return fetchTimeout(routes[i], 7000)
-      .then(function(r){
-        if (!r.ok) throw new Error("HTTP " + r.status);
-        return r.json();
-      })
-      .then(function(data){
-        if (!data || !data.data || !data.data.video_title) {
-          throw new Error("no title in response");
-        }
-        return {
-          title: data.data.video_title,
-          author: "",
-          vw: Number(data.data.video_width) || 0,
-          vh: Number(data.data.video_height) || 0
-        };
-      })
-      .catch(function(){
-        return attempt(i + 1);
-      });
-  };
-  return attempt(0);
-}
-
 function playDouyin(id){
-  /* Play immediately inside this tap; fill in the title after. */
+  /* The official embed gives no title back and the title API has
+     no CORS headers; fetching it would need a third-party proxy
+     that sees every pasted link, so the track keeps the plain
+     "抖音影片" title and playback is unaffected. */
   playNow({ id: id, title: "抖音影片", author: "", source: "douyin" });
-  fetchDouyinMeta(id).then(function(meta){
-    applyMeta(id, meta);
-  }).catch(function(){
-    /* Keep "抖音影片" as the title; the video still plays. */
-  });
 }
 
-var resolvingShortLink = false;
 $("pasteForm").addEventListener("submit", function(ev){
   ev.preventDefault();
-  if (resolvingShortLink) return;
   var text = $("pasteInput").value;
   var douyin = parseDouyinLink(text);
   if (douyin && douyin.videoId) {
@@ -1074,26 +974,8 @@ $("pasteForm").addEventListener("submit", function(ev){
     return;
   }
   if (douyin && douyin.shortUrl) {
-    resolvingShortLink = true;
-    var btn = $("pasteBtn");
-    btn.disabled = true;
-    btn.textContent = "解析中…";
-    setStatus('<span class="spinner"></span>解析抖音短連結…');
-    resolveDouyinShortLink(douyin.shortUrl).then(function(id){
-      resolvingShortLink = false;
-      btn.disabled = false;
-      btn.textContent = "播放";
-      $("pasteInput").value = "";
-      $("pasteInput").blur();
-      setStatus("");
-      playDouyin(id);
-    }).catch(function(){
-      resolvingShortLink = false;
-      btn.disabled = false;
-      btn.textContent = "播放";
-      setStatus("抖音短連結解析不到影片。請先用瀏覽器打開這個短連結，" +
-        "再複製網址列完整的 douyin.com/video/ 連結貼上。");
-    });
+    setStatus("這是抖音短連結，裡面沒有影片編號。請先用瀏覽器打開它，" +
+      "再複製網址列完整的 douyin.com/video/ 連結貼上。");
     return;
   }
   flashStatus("這不是抖音連結");
@@ -1135,7 +1017,7 @@ document.querySelector("main").addEventListener("click", function(ev){
     return;
   }
   if (listName === "queue") {
-    playAt(index);
+    playAt(index, true);
   } else {
     playNow(track);
   }
@@ -1191,6 +1073,7 @@ $("closePlayer").addEventListener("click", function(){
   setMediaPlaybackState("none");
   currentIndex = -1;
   $("player").classList.remove("expanded");
+  $("player").classList.remove("needs-tap");
   $("toggleExpand").textContent = "展開";
   renderAll();
 });
