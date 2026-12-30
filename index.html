@@ -1030,18 +1030,28 @@ function fetchTextWithTimeout(url){
     if (timer) {
       clearTimeout(timer);
     }
-    if (!response.ok) {
-      throw new Error("HTTP " + response.status);
-    }
+    /* A non-2xx status is not failure by itself. Resolving a
+       v.douyin.com short link through the proxy answers 404, but
+       its X-Final-Url header (exposed to the browser) already
+       carries the landed douyin.com/video/{id} URL. So capture
+       the headers and response.url first, whatever the status,
+       and let the caller's parser decide: the short-link parser
+       reads the id out of those, the title parser simply fails
+       to find JSON in an error body and moves to the next proxy. */
+    var result = {
+      text: "",
+      status: response.status,
+      ok: response.ok,
+      url: response.url || "",
+      finalUrl: response.headers.get("x-final-url") || ""
+    };
     return response.text().then(function(text){
-      return {
-        text: text,
-        url: response.url || "",
-        /* The proxy reports where a redirect chain landed; for a
-           v.douyin.com short link that final URL carries the
-           video id even when the page body does not. */
-        finalUrl: response.headers.get("x-final-url") || ""
-      };
+      result.text = text;
+      return result;
+    }, function(){
+      /* Body unreadable: the headers above may still hold the
+         answer, so hand them back instead of failing. */
+      return result;
     });
   }, function(err){
     if (timer) {
@@ -1184,6 +1194,9 @@ function douyinIdFromHtml(text){
 
 function resolveDouyinShortLink(shortUrl){
   return fetchViaProxy(shortUrl, function(result){
+    /* Status is ignored here on purpose: the proxy's 404 for a
+       short link still reports where it landed. X-Final-Url
+       first, then response.url, then the page body. */
     var candidates = [result.finalUrl, result.url];
     for (var i = 0; i < candidates.length; i++) {
       var parsed = parseDouyinLink(candidates[i]);
