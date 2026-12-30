@@ -262,8 +262,20 @@
   #player:not(.expanded) #loopBtn,
   #player:not(.expanded) #radioBtn,
   #player:not(.expanded) #favNow,
-  #player:not(.expanded) #pipBtn,
   #player:not(.expanded) #seekRow{display:none}
+  /* Picture-in-picture stays in the collapsed strip: it is the way
+     out to background playback, so it must not hide behind 展開.
+     Dark system panel with a cyan frame, distinct from the orange
+     play button, with a full 44px touch target. */
+  #pipBtn{flex:none;width:44px;height:44px;border-radius:0;
+    background:rgba(16,42,64,.94);color:#aee7fa;
+    clip-path:var(--chamfer-sm);
+    box-shadow:inset 0 0 0 1.5px rgba(34,184,221,.75),
+      inset 0 0 12px rgba(34,184,221,.22)}
+  #pipBtn svg{width:24px;height:24px}
+  #pipBtn:hover{background:rgba(14,64,94,.96);color:#fff}
+  #pipBtn:active{color:var(--orange)}
+  #player:not(.expanded) #toggleExpand{min-height:44px}
   #player.expanded #frameWrap{height:auto;aspect-ratio:16/9;
     width:min(100%,max(160px,calc((100vh - 245px - var(--safe-b))*16/9)));
     width:min(100%,max(160px,calc((100dvh - 245px - var(--safe-b))*16/9)));
@@ -317,10 +329,24 @@
     .hero{margin-top:30px}
     .hero-medal,.hero-medal .ring{width:184px;height:184px}
     .hero-medal .swords{height:168px}
+    body{padding-bottom:calc(140px + var(--safe-b))}
     #player{left:8px;right:8px}
     #frameWrap{width:64px;height:44px}
     .nowtitle{font-size:14.5px}
     #toggleExpand{padding:7px 11px}
+    /* Collapsed strip on a phone: thumbnail on the left, title +
+       展開 + PiP on the top row, prev / play / next under it.
+       One single row cannot hold all of those at 390px without
+       crushing the title or the touch targets. */
+    #player:not(.expanded) .inner{display:grid;
+      grid-template-columns:64px minmax(0,1fr);
+      grid-template-areas:"thumb now" "thumb controls";
+      column-gap:10px;row-gap:2px;padding:12px 12px 10px;
+      align-items:center}
+    #player:not(.expanded) #frameWrap{grid-area:thumb}
+    #player:not(.expanded) .nowrow{grid-area:now;min-width:0;gap:8px}
+    #player:not(.expanded) .controls{grid-area:controls;
+      justify-content:flex-end}
   }
   @media (prefers-reduced-motion: reduce){
     .eq i,.spinner,.sk-lines i{animation:none}
@@ -1428,6 +1454,7 @@ function loadVideo(id){
   /* Called synchronously inside the tap handler so iPhone allows
      playback with sound; the API was loaded at page start. */
   if (ytReady && ytPlayer && ytPlayer.loadVideoById) {
+    ensureIframeAttrs();
     ytPlayer.loadVideoById(id);
   } else {
     pendingVideoId = id;
@@ -1457,17 +1484,20 @@ function onPlayerStateChange(ev){
   }
   if (playerState === 1) {
     consecutiveErrors = 0;
-    startKeepAlive();
     setMediaPlaybackState("playing");
     var cur = currentTrack();
     if (cur) {
-      /* Re-assert metadata after the keepalive starts, so the lock
-         screen keeps showing the song, not the silent loop. */
       updateMediaSession(cur);
     }
+    updateMediaPosition();
+  }
+  if (playerState === 3) {
+    /* Buffering with intent to play: keep the lock screen in the
+       playing state so its controls stay live. */
+    setMediaPlaybackState("playing");
+    updateMediaPosition();
   }
   if (playerState === 2) {
-    stopKeepAlive();
     setMediaPlaybackState("paused");
     updateMediaPosition();
   }
@@ -1475,7 +1505,6 @@ function onPlayerStateChange(ev){
   if (playerState === 0) {
     var willContinue = loopOn || radioOn || currentIndex + 1 < queue.length;
     if (!willContinue) {
-      stopKeepAlive();
       setMediaPlaybackState("none");
     }
     handleEnded();
@@ -1546,84 +1575,16 @@ function updateNowBar(){
 
 /* ---------- background playback (best effort) ----------
    The official YouTube embed cannot promise Spotify-style background
-   playback on iPhone, and we do not extract audio. What we can do:
-   full Media Session controls for the lock screen / Control Center,
-   a near-silent keepalive loop so iOS keeps the audio session alive,
-   and a picture-in-picture / fullscreen route out of the page. */
-
-var keepAliveAudio = null;
-
-function makeSilentWavUrl(){
-  /* One second of 440Hz at amplitude 2/32767: non-zero so iOS treats
-     it as real audio, far too quiet to hear at any volume. */
-  var sampleRate = 8000;
-  var samples = sampleRate;
-  var buffer = new ArrayBuffer(44 + samples * 2);
-  var view = new DataView(buffer);
-  function writeText(offset, text){
-    for (var i = 0; i < text.length; i++) {
-      view.setUint8(offset + i, text.charCodeAt(i));
-    }
-  }
-  writeText(0, "RIFF");
-  view.setUint32(4, 36 + samples * 2, true);
-  writeText(8, "WAVE");
-  writeText(12, "fmt ");
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
-  view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 2, true);
-  view.setUint16(32, 2, true);
-  view.setUint16(34, 16, true);
-  writeText(36, "data");
-  view.setUint32(40, samples * 2, true);
-  for (var n = 0; n < samples; n++) {
-    var value = Math.round(Math.sin(2 * Math.PI * 440 * n / sampleRate) * 2);
-    view.setInt16(44 + n * 2, value, true);
-  }
-  return URL.createObjectURL(new Blob([buffer], { type: "audio/wav" }));
-}
-
-function startKeepAlive(){
-  try {
-    if (navigator.audioSession) {
-      navigator.audioSession.type = "playback";
-    }
-  } catch (e) {
-    /* Older Safari has no audioSession; keep going. */
-  }
-  try {
-    if (!keepAliveAudio) {
-      keepAliveAudio = document.createElement("audio");
-      keepAliveAudio.loop = true;
-      keepAliveAudio.preload = "auto";
-      keepAliveAudio.volume = 0.01;
-      keepAliveAudio.setAttribute("playsinline", "");
-      keepAliveAudio.src = makeSilentWavUrl();
-      keepAliveAudio.hidden = true;
-      document.body.appendChild(keepAliveAudio);
-    }
-    if (keepAliveAudio.paused) {
-      var promise = keepAliveAudio.play();
-      if (promise && promise.catch) {
-        promise.catch(function(){ /* blocked: playback still works */ });
-      }
-    }
-  } catch (e) {
-    /* Keepalive is best effort; never block the song for it. */
-  }
-}
-
-function stopKeepAlive(){
-  try {
-    if (keepAliveAudio && !keepAliveAudio.paused) {
-      keepAliveAudio.pause();
-    }
-  } catch (e) {
-    /* ignore */
-  }
-}
+   playback on iPhone: swiping away pauses it, and we do not extract
+   audio or bypass that. What we can do is keep the legal routes as
+   smooth as possible: full Media Session metadata, playback state
+   and position for the lock screen / Control Center (so pressing
+   play there has the best chance to resume), plus the
+   picture-in-picture / fullscreen route out of the page.
+   There is deliberately no silent keepalive loop: it cannot save
+   YouTube background playback, and a second audio element in this
+   page can claim the audio session and leave the lock screen
+   showing a paused 0:00 instead of the song. */
 
 function setMediaPlaybackState(state){
   if (!("mediaSession" in navigator)) return;
@@ -1637,19 +1598,32 @@ function setMediaPlaybackState(state){
 function updateMediaPosition(){
   if (!("mediaSession" in navigator)) return;
   if (!navigator.mediaSession.setPositionState) return;
-  if (!ytReady || !ytPlayer) return;
   var duration = 0;
   var position = 0;
   var rate = 1;
-  try {
-    duration = ytPlayer.getDuration() || 0;
-    position = ytPlayer.getCurrentTime() || 0;
-    rate = ytPlayer.getPlaybackRate() || 1;
-  } catch (e) {
-    return;
+  if (ytReady && ytPlayer) {
+    try {
+      duration = ytPlayer.getDuration() || 0;
+      position = ytPlayer.getCurrentTime() || 0;
+      rate = ytPlayer.getPlaybackRate() || 1;
+    } catch (e) {
+      duration = 0;
+      position = 0;
+      rate = 1;
+    }
   }
-  if (!isFinite(duration) || duration <= 0) return;
-  if (position < 0) position = 0;
+  if (!isFinite(duration) || duration <= 0) {
+    /* The player has not reported a duration yet. Fall back to the
+       track length from search so the lock screen shows the real
+       total instead of sitting at 0:00. */
+    var cur = currentTrack();
+    if (cur && cur.dur > 0) {
+      duration = cur.dur;
+    } else {
+      return;
+    }
+  }
+  if (!isFinite(position) || position < 0) position = 0;
   if (position > duration) position = duration;
   try {
     navigator.mediaSession.setPositionState({
@@ -1666,16 +1640,32 @@ function setupMediaSessionHandlers(){
   if (!("mediaSession" in navigator)) return;
   var handlers = {
     play: function(){
-      startKeepAlive();
-      if (ytPlayer) ytPlayer.playVideo();
+      /* Lock screen / Control Center resume. If the video never
+         started or already ended, load it again; otherwise just
+         ask the official player to play. Report "playing" right
+         away so iOS keeps the session; a real pause event from
+         the player corrects it if YouTube refuses. */
+      var cur = currentTrack();
+      if (!cur) return;
+      if (playerState === 0 || playerState === -1 || playerState === 5) {
+        loadVideo(cur.id);
+      } else if (ytPlayer) {
+        ytPlayer.playVideo();
+      }
+      updateMediaSession(cur);
+      /* updateMediaSession reports the player's current state,
+         which is still "paused" at this instant; the resume we
+         just requested is the state the lock screen should show. */
+      setMediaPlaybackState("playing");
+      updateMediaPosition();
     },
     pause: function(){
       if (ytPlayer) ytPlayer.pauseVideo();
-      stopKeepAlive();
+      setMediaPlaybackState("paused");
+      updateMediaPosition();
     },
     stop: function(){
       if (ytPlayer) ytPlayer.pauseVideo();
-      stopKeepAlive();
       setMediaPlaybackState("none");
     },
     previoustrack: function(){ step(-1, false); },
@@ -1734,6 +1724,8 @@ function updateMediaSession(track){
   setupMediaSessionHandlers();
   if (playerState === 1 || playerState === 3) {
     setMediaPlaybackState("playing");
+  } else if (playerState === 0) {
+    setMediaPlaybackState("none");
   } else if (currentTrack()) {
     setMediaPlaybackState("paused");
   }
@@ -1758,39 +1750,83 @@ function ensureIframeAttrs(){
   iframe.setAttribute("allowfullscreen", "");
   iframe.setAttribute("allow",
     "accelerometer; autoplay; clipboard-write; encrypted-media; " +
-    "gyroscope; picture-in-picture; web-share");
+    "fullscreen; gyroscope; picture-in-picture; web-share");
 }
 
-function enterPlayerFullscreen(iframe){
-  ensureIframeAttrs();
-  var target = iframe || $("frameWrap");
+/* One fullscreen attempt on one element. Resolves true when the
+   request was accepted (or the older WebKit call did not throw),
+   false when this element cannot go fullscreen here. */
+function tryFullscreenOn(target){
+  if (!target) {
+    return Promise.resolve(false);
+  }
   try {
     if (target.requestFullscreen) {
       var promise = target.requestFullscreen();
-      if (promise && promise.catch) {
-        promise.catch(function(){
-          flashStatus("這個瀏覽器不支援子母畫面");
+      if (promise && promise.then) {
+        return promise.then(function(){
+          return true;
+        }, function(){
+          return false;
         });
       }
-      return;
+      return Promise.resolve(true);
     }
     if (target.webkitRequestFullscreen) {
       target.webkitRequestFullscreen();
-      return;
+      return Promise.resolve(true);
     }
     if (target.webkitEnterFullscreen) {
       target.webkitEnterFullscreen();
-      return;
+      return Promise.resolve(true);
     }
   } catch (e) {
-    /* fall through to the message below */
+    return Promise.resolve(false);
+  }
+  return Promise.resolve(false);
+}
+
+/* Last resort when neither PiP nor fullscreen is available from
+   here: expand the strip so the official player's own controls
+   (including its fullscreen / PiP icons) are big enough to tap. */
+function expandPlayerForManualPip(){
+  var bar = $("player");
+  if (!bar.classList.contains("expanded")) {
+    bar.classList.add("expanded");
+    $("toggleExpand").textContent = "收起";
   }
   flashStatus("這個瀏覽器不支援子母畫面");
+}
+
+/* Fullscreen the official player, iframe first, then its wrapper.
+   In fullscreen, iOS shows its own picture-in-picture icon, and
+   from there the song can keep playing over the home screen. */
+function enterPlayerFullscreen(iframe){
+  ensureIframeAttrs();
+  var wrap = $("frameWrap");
+  tryFullscreenOn(iframe).then(function(iframeWorked){
+    if (iframeWorked) {
+      return;
+    }
+    tryFullscreenOn(wrap).then(function(wrapWorked){
+      if (!wrapWorked) {
+        expandPlayerForManualPip();
+      }
+    });
+  });
 }
 
 function togglePictureInPicture(){
   if (pipWindow) {
     try { pipWindow.close(); } catch (e) { /* already closed */ }
+    return;
+  }
+  if (document.pictureInPictureElement &&
+      document.exitPictureInPicture) {
+    var exitResult = document.exitPictureInPicture();
+    if (exitResult && exitResult.catch) {
+      exitResult.catch(function(){ /* already out of PiP */ });
+    }
     return;
   }
   var iframe = playerIframe();
@@ -1845,13 +1881,20 @@ function togglePictureInPicture(){
 }
 
 /* Going to the background must never pause the song from our side.
-   Coming back, re-sync the icon and the lock-screen controls. */
+   On the way out, sync the lock screen one last time (metadata,
+   playback state, position) so Control Center shows the real song
+   and pressing play there has the best chance to resume. Coming
+   back, re-sync the icon and the lock-screen controls. */
 document.addEventListener("visibilitychange", function(){
+  var cur = currentTrack();
   if (document.hidden) {
+    if (cur) {
+      updateMediaSession(cur);
+    }
+    updateMediaPosition();
     return;
   }
   updatePlayIcon();
-  var cur = currentTrack();
   if (cur) {
     updateMediaSession(cur);
   }
@@ -1862,7 +1905,6 @@ function playAt(index){
   if (index < 0 || index >= queue.length) return;
   currentIndex = index;
   var track = queue[index];
-  startKeepAlive();
   loadVideo(track.id);
   recent = recent.filter(function(t){ return t.id !== track.id; });
   recent.unshift(cleanTrack(track));
@@ -2200,7 +2242,6 @@ document.querySelector("main").addEventListener("click", function(ev){
         } else {
           currentIndex = -1;
           if (ytReady && ytPlayer) ytPlayer.stopVideo();
-          stopKeepAlive();
           setMediaPlaybackState("none");
           playerState = -1;
           updatePlayIcon();
@@ -2227,7 +2268,6 @@ $("clearQueue").addEventListener("click", function(){
   } else {
     queue = [];
     currentIndex = -1;
-    stopKeepAlive();
     setMediaPlaybackState("none");
   }
   saveAll();
@@ -2249,12 +2289,11 @@ $("playBtn").addEventListener("click", function(){
   }
   if (playerState === 1 || playerState === 3) {
     ytPlayer.pauseVideo();
-    stopKeepAlive();
+    setMediaPlaybackState("paused");
+    updateMediaPosition();
   } else if (playerState === 0 || playerState === -1 || playerState === 5) {
-    startKeepAlive();
     loadVideo(cur.id);
   } else {
-    startKeepAlive();
     ytPlayer.playVideo();
   }
 });
@@ -2290,7 +2329,6 @@ $("toggleExpand").addEventListener("click", function(){
 });
 $("closePlayer").addEventListener("click", function(){
   if (ytReady && ytPlayer) ytPlayer.stopVideo();
-  stopKeepAlive();
   setMediaPlaybackState("none");
   pendingVideoId = null;
   playerState = -1;
