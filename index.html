@@ -535,6 +535,7 @@ function searchViaProxy(keyword, diag){
     encodeURIComponent(keyword) + "&hl=zh-TW&gl=TW";
   var routes = [
     { name: "corsproxy.site", url: "https://corsproxy.site/?url=" + encodeURIComponent(target) },
+    { name: "corsproxy.link", url: "https://corsproxy.link/?" + encodeURIComponent(target) },
     { name: "allorigins", url: "https://api.allorigins.win/raw?url=" + encodeURIComponent(target) }
   ];
   var attempt = function(i){
@@ -564,7 +565,17 @@ function searchYouTube(keyword, page){
     return Promise.resolve({ items: cached.items, diag: [] });
   }
   var diag = [];
-  return searchViaInvidious(keyword, page, diag)
+  var firstDiag = [];
+  return searchViaInvidious(keyword, page, firstDiag)
+    .catch(function(){
+      /* One retry after a short pause, so a momentary network drop
+         does not fail the whole search before the proxy fallback. */
+      return new Promise(function(resolve){
+        setTimeout(resolve, 800);
+      }).then(function(){
+        return searchViaInvidious(keyword, page, diag);
+      });
+    })
     .catch(function(){
       if (page > 1) throw new Error("no more pages");
       return searchViaProxy(keyword, diag);
