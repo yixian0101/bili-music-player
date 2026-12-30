@@ -387,8 +387,10 @@
 /* LINK START — 抖音貼連結播放
    Playback: official open.douyin.com player iframe only.
    Paste a Douyin link (share text, full link, short link or bare
-   id) and it joins the queue; favorites and recent plays are kept
-   on this device. */
+   id) and it joins the queue under its real video title — parsed
+   from the share text, or fetched from Douyin's official title
+   API behind playback. Favorites and recent plays are kept on
+   this device. */
 var $ = function(id){ return document.getElementById(id); };
 
 function esc(s){
@@ -431,8 +433,8 @@ var store = {
 function cleanTrack(t){
   return {
     id: String(t.id),
-    title: t.title || "抖音影片",
-    author: t.author || "",
+    title: (t.title && String(t.title).trim()) || "抖音影片",
+    author: (t.author && String(t.author).trim()) || "",
     source: "douyin",
     /* Video size from the official title API, used for the
        expanded aspect ratio. */
@@ -459,6 +461,12 @@ var settings = store.get("settings", {});
 var currentIndex = -1;
 var shuffleOn = !!settings.shuffle;
 var loopOn = !!settings.loop;
+/* Title lookups run in the background and never block playback.
+   In-flight lookups show as 載入影片名稱… in place of the
+   placeholder; attempted ids are not retried until the link is
+   pasted again or the page reloads. */
+var titleFetchInFlight = {};
+var titleFetchAttempted = {};
 
 function saveAll(){
   store.set("queue", queue);
@@ -508,7 +516,7 @@ function trackHtml(t, listName, index){
     '<span class="playmark">' + ICONS.play + '</span></span>' +
     '<span class="meta"><span class="titlerow">' +
     '<span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>' +
-    '<span class="title">' + esc(t.title) + '</span>' +
+    '<span class="title">' + esc(displayTitle(t)) + '</span>' +
     '</span>' + subHtml + '</span>' +
     '<span class="acts">' +
     '<button class="iconbtn' + (fav ? " on" : "") + '" data-act="fav" aria-label="收藏">' +
@@ -543,13 +551,17 @@ function findInList(listName, index){
 }
 
 function toggleFav(track){
-  if (isFav(track.id)) {
-    favorites = favorites.filter(function(t){ return t.id !== track.id; });
-  } else {
+  var adding = !isFav(track.id);
+  if (adding) {
     favorites.unshift(cleanTrack(track));
+  } else {
+    favorites = favorites.filter(function(t){ return t.id !== track.id; });
   }
   saveAll();
   renderAll();
+  if (adding && track.title === "抖音影片") {
+    ensureTrackTitle(track.id, false);
+  }
 }
 
 function addToQueue(track, silent){
@@ -563,6 +575,9 @@ function addToQueue(track, silent){
   saveAll();
   renderAll();
   if (!silent) flashStatus("已加入佇列");
+  if (track.title === "抖音影片") {
+    ensureTrackTitle(track.id, false);
+  }
   return true;
 }
 
@@ -659,7 +674,7 @@ function updateNowBar(){
   } else {
     $("frameWrap").style.aspectRatio = "";
   }
-  $("nowTitle").textContent = cur.title;
+  $("nowTitle").textContent = displayTitle(cur);
   $("nowSub").textContent = cur.author || "抖音";
   $("queueInfo").textContent = (currentIndex + 1) + " / " + queue.length;
   $("favNow").classList.toggle("on", isFav(cur.id));
@@ -831,16 +846,33 @@ function playAt(index, shouldExpand){
   saveAll();
   renderAll();
   updateMediaSession(track);
+  /* Playback is already starting; the real title fills in behind
+     it. A known title also syncs into favorites / history copies
+     of the same video that still carry the placeholder. */
+  if (track.title === "抖音影片") {
+    ensureTrackTitle(track.id, false);
+  } else {
+    applyTrackMetadata(track.id, track);
+  }
 }
 
 function playNow(track){
   track = cleanTrack(track);
   for (var i = 0; i < queue.length; i++) {
     if (queue[i].id === track.id) {
-      /* Refresh metadata only with a real title, never overwrite
-         a known title with a placeholder. */
+      /* Refresh metadata only with real values, never overwrite a
+         known title or author with a placeholder or a blank. */
       if (track.title !== track.id && track.title !== "抖音影片") {
-        queue[i] = track;
+        queue[i].title = track.title;
+      }
+      if (track.author) {
+        queue[i].author = track.author;
+      }
+      if (track.vw > 0) {
+        queue[i].vw = track.vw;
+      }
+      if (track.vh > 0) {
+        queue[i].vh = track.vh;
       }
       playAt(i, true);
       return;
@@ -874,14 +906,302 @@ function step(dir){
   playAt(0);
 }
 
+/* ---------- video titles ----------
+   Two ways a track gets its real name instead of the placeholder:
+   1. Share text carries it: 「…看看【作者的作品】標題 連結…」 is
+      parsed locally, nothing leaves the device.
+   2. A full link or bare id goes to Douyin's official title API
+      (get_iframe_by_video, which returns video_title and the video
+      size). That API sends no CORS headers, so the request goes
+      through a public CORS proxy; only the video id is sent.
+      The same proxy route resolves v.douyin.com short links,
+      which carry no id at all. Playback never waits on either:
+      the track starts first and the title fills in when it lands,
+      updating the queue, favorites, history and the now bar. */
+var PROXY_BASES = [
+  "https://corsproxy.site/?",
+  "https://corsproxy.link/?"
+];
+
+function displayTitle(track){
+  if (track.title === "抖音影片" && titleFetchInFlight[track.id]) {
+    return "載入影片名稱…";
+  }
+  return track.title;
+}
+
+/* Share text: 「8.71 复制打开抖音，看看【花生什么树了的作品】
+   GitHub周榜第一… https://v.douyin.com/xxx/ 复制此链接…」
+   The author sits inside 【…的作品】 and the title runs from
+   there to the link (or to the share boilerplate). */
+function parseShareMetadata(text){
+  var match = String(text || "").match(
+    /【([^】]{1,80}?)(?:的作品|发布的作品|的视频)】/
+  );
+  if (!match) {
+    return null;
+  }
+  var author = match[1].trim();
+  var rest = String(text).slice(match.index + match[0].length);
+  var urlMatch = rest.match(
+    /https?:\/\/|(?:[a-z0-9-]+\.)*douyin\.com\/|iesdouyin\.com\//i
+  );
+  if (urlMatch) {
+    rest = rest.slice(0, urlMatch.index);
+  }
+  rest = rest.split(/复制此链接|复制打开抖音|打开Dou音搜索|打开抖音搜索/)[0];
+  var title = rest
+    .replace(/^[\s:：,，、\-—]+/, "")
+    .replace(/\s*-\s*抖音\s*$/, "")
+    .trim()
+    .slice(0, 200)
+    .trim();
+  if (!author && !title) {
+    return null;
+  }
+  return { author: author, title: title };
+}
+
+/* Write a fetched or share-parsed title/author/size into every
+   saved copy of the video, then re-render. The playing iframe is
+   left alone, so sound is never interrupted by a title arriving. */
+function applyTrackMetadata(id, meta){
+  if (!meta) {
+    return;
+  }
+  var changed = false;
+  [queue, favorites, recent].forEach(function(list){
+    list.forEach(function(track){
+      if (track.id !== id) {
+        return;
+      }
+      if (meta.title && meta.title !== "抖音影片" &&
+          track.title !== meta.title) {
+        track.title = meta.title;
+        changed = true;
+      }
+      if (meta.author && track.author !== meta.author) {
+        track.author = meta.author;
+        changed = true;
+      }
+      if (meta.vw > 0 && track.vw !== meta.vw) {
+        track.vw = meta.vw;
+        changed = true;
+      }
+      if (meta.vh > 0 && track.vh !== meta.vh) {
+        track.vh = meta.vh;
+        changed = true;
+      }
+    });
+  });
+  if (!changed) {
+    return;
+  }
+  saveAll();
+  renderAll();
+  var cur = currentTrack();
+  if (cur && cur.id === id) {
+    var iframe = douyinIframe();
+    if (iframe) {
+      iframe.title = cur.title;
+    }
+    updateMediaSession(cur);
+  }
+}
+
+function fetchTextWithTimeout(url){
+  var controller = null;
+  var timer = null;
+  if (window.AbortController) {
+    controller = new AbortController();
+    timer = setTimeout(function(){
+      controller.abort();
+    }, 9000);
+  }
+  var options = {
+    method: "GET",
+    credentials: "omit",
+    referrerPolicy: "no-referrer"
+  };
+  if (controller) {
+    options.signal = controller.signal;
+  }
+  return fetch(url, options).then(function(response){
+    if (timer) {
+      clearTimeout(timer);
+    }
+    if (!response.ok) {
+      throw new Error("HTTP " + response.status);
+    }
+    return response.text().then(function(text){
+      return {
+        text: text,
+        url: response.url || "",
+        /* The proxy reports where a redirect chain landed; for a
+           v.douyin.com short link that final URL carries the
+           video id even when the page body does not. */
+        finalUrl: response.headers.get("x-final-url") || ""
+      };
+    });
+  }, function(err){
+    if (timer) {
+      clearTimeout(timer);
+    }
+    throw err;
+  });
+}
+
+/* Try each proxy in turn. parseResult turns a response into the
+   value we want, or null when that response is unusable (proxy
+   block page, official API error, no id in the page), which moves
+   on to the next proxy. Resolves null when every route fails. */
+function fetchViaProxy(targetUrl, parseResult){
+  return tryProxyAt(0, targetUrl, parseResult);
+}
+function tryProxyAt(index, targetUrl, parseResult){
+  if (index >= PROXY_BASES.length) {
+    return Promise.resolve(null);
+  }
+  var proxyUrl = PROXY_BASES[index] + encodeURIComponent(targetUrl);
+  return fetchTextWithTimeout(proxyUrl).then(function(result){
+    var parsed = null;
+    try {
+      parsed = parseResult(result);
+    } catch (e) {
+      parsed = null;
+    }
+    if (parsed) {
+      return parsed;
+    }
+    return tryProxyAt(index + 1, targetUrl, parseResult);
+  }, function(){
+    return tryProxyAt(index + 1, targetUrl, parseResult);
+  });
+}
+
+function parseTitleResponse(result){
+  var json = null;
+  try {
+    json = JSON.parse(result.text);
+  } catch (e) {
+    return null;
+  }
+  if (!json || !json.data) {
+    return null;
+  }
+  var title = "";
+  if (typeof json.data.video_title === "string") {
+    title = json.data.video_title.trim();
+  }
+  if (!title || title === "抖音影片") {
+    return null;
+  }
+  return {
+    title: title,
+    author: "",
+    vw: Number(json.data.video_width) || 0,
+    vh: Number(json.data.video_height) || 0
+  };
+}
+
+/* Background title lookup for one video. Safe to call repeatedly:
+   one request at a time per id, and a failed id is only retried
+   when forced (the link pasted again) or on the next page load. */
+function ensureTrackTitle(id, force){
+  if (!/^\d{19}$/.test(String(id))) {
+    return Promise.resolve(null);
+  }
+  if (titleFetchInFlight[id]) {
+    return titleFetchInFlight[id];
+  }
+  if (titleFetchAttempted[id] && !force) {
+    return Promise.resolve(null);
+  }
+  titleFetchAttempted[id] = true;
+  var target = "https://open.douyin.com/api/douyin/v1/video/" +
+    "get_iframe_by_video?video_id=" + encodeURIComponent(id);
+  var promise = fetchViaProxy(target, parseTitleResponse).then(
+    function(meta){
+      delete titleFetchInFlight[id];
+      if (meta) {
+        applyTrackMetadata(id, meta);
+      } else {
+        renderAll();
+      }
+      return meta;
+    },
+    function(){
+      delete titleFetchInFlight[id];
+      renderAll();
+      return null;
+    }
+  );
+  titleFetchInFlight[id] = promise;
+  renderAll();
+  return promise;
+}
+
+/* Saved tracks from before titles worked still say 抖音影片.
+   Fill them in one at a time in the background on load. */
+function backfillMissingTitles(){
+  var ids = [];
+  var seen = {};
+  [queue, favorites, recent].forEach(function(list){
+    list.forEach(function(track){
+      if (track.title === "抖音影片" && !seen[track.id]) {
+        seen[track.id] = true;
+        ids.push(track.id);
+      }
+    });
+  });
+  var chain = Promise.resolve();
+  ids.forEach(function(id){
+    chain = chain.then(function(){
+      return ensureTrackTitle(id, false);
+    });
+  });
+  return chain;
+}
+
+/* A resolved short link lands on a share page; the video id is in
+   its canonical / share URL or its embedded data. Only specific
+   contexts count — a bare 19-digit run in page scripts is noise. */
+function douyinIdFromHtml(text){
+  var patterns = [
+    /(?:douyin\.com|iesdouyin\.com)\\?\/(?:share\\?\/)?video\\?\/(\d{19})/,
+    /share\\?\/video\\?\/(\d{19})(?:\\?\/|\?|"|'|&)/,
+    /[?&]modal_id=(\d{19})/,
+    /"(?:aweme_id|item_id|video_id)"\s*:\s*"?(\d{19})"?/
+  ];
+  for (var i = 0; i < patterns.length; i++) {
+    var match = String(text || "").match(patterns[i]);
+    if (match) {
+      return match[1];
+    }
+  }
+  return null;
+}
+
+function resolveDouyinShortLink(shortUrl){
+  return fetchViaProxy(shortUrl, function(result){
+    var candidates = [result.finalUrl, result.url];
+    for (var i = 0; i < candidates.length; i++) {
+      var parsed = parseDouyinLink(candidates[i]);
+      if (parsed && parsed.videoId) {
+        return parsed.videoId;
+      }
+    }
+    return douyinIdFromHtml(result.text);
+  });
+}
+
 /* ---------- paste a Douyin link ----------
    Recognised: douyin.com/video/{19-digit id},
    iesdouyin.com/share/video/{id}, open.douyin.com/player/video?vid={id},
-   douyin.com/user/...?modal_id={id}, a bare 19-digit id, and whole
-   share text with the link inside it. A v.douyin.com short link
-   carries no video id and resolving it from a static page would
-   mean handing the pasted link to a third-party proxy, so we ask
-   for the full link instead; pasted links go only to Douyin. */
+   douyin.com/user/...?modal_id={id}, a bare 19-digit id, whole
+   share text with the link inside it, and v.douyin.com short
+   links (resolved through the proxy route above; when that fails
+   we ask for the full link instead). */
 function douyinIdFromText(text){
   var patterns = [
     /(?:douyin\.com\/(?:share\/)?video\/|iesdouyin\.com\/share\/video\/)(\d{19})/,
@@ -954,28 +1274,59 @@ function parseDouyinLink(text){
   return null;
 }
 
-function playDouyin(id){
-  /* The official embed gives no title back and the title API has
-     no CORS headers; fetching it would need a third-party proxy
-     that sees every pasted link, so the track keeps the plain
-     "抖音影片" title and playback is unaffected. */
-  playNow({ id: id, title: "抖音影片", author: "", source: "douyin" });
+function playDouyin(id, shareMeta){
+  /* Start playing first. A share-text title is used as-is; without
+     one, the official title fills in behind playback. */
+  var hasShareTitle = !!(shareMeta && shareMeta.title);
+  playNow({
+    id: id,
+    title: hasShareTitle ? shareMeta.title : "抖音影片",
+    author: shareMeta && shareMeta.author ? shareMeta.author : "",
+    source: "douyin"
+  });
+  if (hasShareTitle) {
+    applyTrackMetadata(id, shareMeta);
+    return;
+  }
+  var cur = currentTrack();
+  if (cur && cur.id === id && cur.title === "抖音影片") {
+    ensureTrackTitle(id, true);
+  }
 }
 
+var resolvingShortLink = false;
 $("pasteForm").addEventListener("submit", function(ev){
   ev.preventDefault();
+  if (resolvingShortLink) {
+    return;
+  }
   var text = $("pasteInput").value;
   var douyin = parseDouyinLink(text);
+  var shareMeta = parseShareMetadata(text);
   if (douyin && douyin.videoId) {
     $("pasteInput").value = "";
     $("pasteInput").blur();
     setStatus("");
-    playDouyin(douyin.videoId);
+    playDouyin(douyin.videoId, shareMeta);
     return;
   }
   if (douyin && douyin.shortUrl) {
-    setStatus("這是抖音短連結，裡面沒有影片編號。請先用瀏覽器打開它，" +
-      "再複製網址列完整的 douyin.com/video/ 連結貼上。");
+    resolvingShortLink = true;
+    $("pasteBtn").disabled = true;
+    setStatus("解析抖音連結中…");
+    resolveDouyinShortLink(douyin.shortUrl).then(function(videoId){
+      resolvingShortLink = false;
+      $("pasteBtn").disabled = false;
+      if (videoId) {
+        $("pasteInput").value = "";
+        $("pasteInput").blur();
+        setStatus("");
+        playDouyin(videoId, shareMeta);
+      } else {
+        setStatus("短連結解析不到影片。請先用瀏覽器打開它，" +
+          "再複製網址列完整的 douyin.com/video/ 連結貼上。");
+      }
+    });
     return;
   }
   flashStatus("這不是抖音連結");
@@ -1086,6 +1437,7 @@ store.remove("instances");
 saveAll();
 renderAll();
 setupMediaSessionHandlers();
+backfillMissingTitles();
 </script>
 </body>
 </html>
