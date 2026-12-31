@@ -229,23 +229,47 @@
   #pipBtn:hover{background:rgba(14,64,94,.96);color:#fff}
   #pipBtn:active{color:var(--orange)}
   #player:not(.expanded) #toggleExpand{min-height:44px}
-  #player.expanded #frameWrap{height:auto;aspect-ratio:16/9;
-    width:min(100%,max(160px,calc((100vh - 245px - var(--safe-b))*16/9)));
-    width:min(100%,max(160px,calc((100dvh - 245px - var(--safe-b))*16/9)));
-    max-height:calc(100dvh - 245px - var(--safe-b));
+  /* Expanded: the seek bar Yi drags is the Douyin player's own —
+     the embed has no postMessage API for us to drive it. So the
+     iframe gets the video's own height PLUS a strip underneath
+     for Douyin's bottom control bar (progress + time), fully
+     inside the frame: nothing of ours overlays it, and our title
+     row and controls sit below the video in normal flow.
+     --ratio is the video's width/height, set from the title API's
+     video_width/video_height; until that lands it defaults to a
+     tall 9/16, because most Douyin videos are portrait and a
+     too-tall frame still leaves the progress bar reachable,
+     while a too-short one crops it. Width is capped so the whole
+     frame (video + control strip) fits the viewport height left
+     after the title row and our controls. */
+  #player.expanded .inner{container-type:inline-size;
+    max-height:calc(100dvh - 24px - var(--safe-b));overflow-y:auto}
+  #player.expanded #frameWrap{
+    --ratio:.5625;
+    --control-strip:56px;
+    --avail-h:calc(100vh - 220px - var(--safe-b));
+    --avail-h:calc(100dvh - 220px - var(--safe-b));
+    --frame-w:min(100%,max(180px,calc((var(--avail-h) - var(--control-strip))*var(--ratio))));
+    --frame-w:min(100cqw,max(180px,calc((var(--avail-h) - var(--control-strip))*var(--ratio))));
+    width:var(--frame-w);
+    height:calc(var(--frame-w)/var(--ratio) + var(--control-strip));
+    max-height:var(--avail-h);
     margin:0 auto 14px;border-radius:4px;
     box-shadow:0 0 0 2px rgba(34,184,221,.65),0 16px 38px rgba(2,14,28,.4)}
-  #player.expanded.portrait #frameWrap{aspect-ratio:9/16;
-    width:min(76vw,max(160px,calc((100dvh - 245px - var(--safe-b))*9/16)))}
+  #douyinFrame iframe{touch-action:auto}
   /* Fresh track, not yet tapped: iOS only lets sound start from a
      tap inside the Douyin player itself, so the expanded video
      area pulses with an orange system frame until that tap lands
-     (window blur when the iframe takes focus). No overlay — it
-     would block the very tap that unmutes. */
+     (window blur when the iframe takes focus). The frame is a
+     pointer-events:none overlay, so it never blocks that tap —
+     or a drag on the progress bar underneath it. */
   #player.expanded.needs-tap #frameWrap{
     box-shadow:0 0 0 3px var(--orange),0 0 0 6px rgba(245,154,35,.35),
       0 16px 38px rgba(2,14,28,.4);
     animation:tapPulse 1.6s ease-in-out infinite}
+  #player.expanded.needs-tap #frameWrap::after{content:"";
+    position:absolute;inset:0;pointer-events:none;border-radius:4px;
+    box-shadow:inset 0 0 0 3px var(--orange)}
   @keyframes tapPulse{
     0%,100%{box-shadow:0 0 0 3px var(--orange),0 0 0 5px rgba(245,154,35,.25),0 16px 38px rgba(2,14,28,.4)}
     50%{box-shadow:0 0 0 3px var(--orange),0 0 0 11px rgba(245,154,35,.45),0 16px 38px rgba(2,14,28,.4)}}
@@ -266,8 +290,9 @@
   .controls .iconbtn{width:46px;height:46px;color:#5b7282}
   .controls .iconbtn.on{color:var(--orange-d);background:rgba(245,154,35,.18)}
   /* The official embed has no playback API, so there is no honest
-     play/pause or seek button to offer here: control stays inside
-     the player itself, prev / next move through the queue. */
+     play/pause or seek button to offer here: seeking is the
+     player's own progress bar, exposed in full by the expanded
+     frame above, and these controls stay below the video. */
 
   @media (max-width:520px){
     .wrap{padding:0 12px}
@@ -622,9 +647,11 @@ document.querySelectorAll(".tab").forEach(function(tab){
 });
 
 /* ---------- Douyin official embed ----------
-   The open.douyin.com player has no playback API and no ended
-   event: progress / seek / play-pause (which could only lie) are
-   not offered, control stays inside the player itself, and
+   The open.douyin.com player has no playback API, no postMessage
+   seek, and no ended event, so our own progress bar could only
+   lie. Seeking is the player's own bottom control bar: the
+   expanded frame is sized to expose it in full (see the expanded
+   #frameWrap CSS), control stays inside the player itself, and
    prev / next move through the queue. */
 function douyinIframe(){
   return $("douyinFrame").querySelector("iframe");
@@ -661,18 +688,21 @@ function updateNowBar(){
   var bar = $("player");
   if (!cur) {
     bar.classList.remove("show");
-    bar.classList.remove("portrait");
-    $("frameWrap").style.aspectRatio = "";
+    $("frameWrap").style.removeProperty("--ratio");
     bar.inert = true;
     return;
   }
   bar.classList.add("show");
   bar.inert = false;
-  bar.classList.toggle("portrait", cur.vw > 0 && cur.vh > cur.vw);
+  /* Expanded frame shape: the video's real width/height once the
+     title API has reported it; before that the CSS default (tall
+     9/16) applies, so the Douyin progress bar is never cropped
+     while the size is still unknown. The collapsed strip has a
+     fixed size and ignores --ratio. */
   if (cur.vw > 0 && cur.vh > 0) {
-    $("frameWrap").style.aspectRatio = cur.vw + " / " + cur.vh;
+    $("frameWrap").style.setProperty("--ratio", String(cur.vw / cur.vh));
   } else {
-    $("frameWrap").style.aspectRatio = "";
+    $("frameWrap").style.removeProperty("--ratio");
   }
   $("nowTitle").textContent = displayTitle(cur);
   $("nowSub").textContent = cur.author || "抖音";
@@ -926,11 +956,16 @@ function playAt(index, shouldExpand){
   updateMediaSession(track);
   /* Playback is already starting; the real title fills in behind
      it. A known title also syncs into favorites / history copies
-     of the same video that still carry the placeholder. */
-  if (track.title === "抖音影片") {
-    ensureTrackTitle(track.id, false);
-  } else {
+     of the same video that still carry the placeholder. The same
+     lookup also runs when only the video size is missing (share
+     text carries a title but no dimensions), because the expanded
+     frame shape — and with it the reachable progress bar — is
+     sized from video_width/video_height. */
+  if (track.title !== "抖音影片") {
     applyTrackMetadata(track.id, track);
+  }
+  if (track.title === "抖音影片" || !(track.vw > 0 && track.vh > 0)) {
+    ensureTrackTitle(track.id, false);
   }
 }
 
