@@ -810,13 +810,91 @@ function togglePictureInPicture(){
   });
 }
 
-/* Going to the background must never pause playback from our side.
-   On the way out and back in, re-sync the lock-screen title. */
+/* ---------- background vs. swiped away ----------
+   Two very different exits, handled oppositely on purpose:
+   - visibilitychange hidden = switched app, went to the home
+     screen, or locked the screen. Playback keeps going in the
+     background, so the iframe is left completely alone.
+   - pagehide / beforeunload = the page itself is being closed:
+     swiped away in the iOS app switcher, tab closed, or reload.
+     Only then is the player torn down, so the sound stops and
+     the Control Center card goes away.
+   iOS does not guarantee JS runs on a force swipe-away; this is
+   the closest split the web platform offers. */
 document.addEventListener("visibilitychange", function(){
+  /* Hidden or visible again: never pause, never touch the
+     iframe. Just re-sync the lock-screen title. */
   var cur = currentTrack();
   if (cur) {
     updateMediaSession(cur);
   }
+});
+
+function clearMediaSession(){
+  if (!("mediaSession" in navigator)) {
+    return;
+  }
+  try {
+    navigator.mediaSession.playbackState = "none";
+  } catch (e) {
+    /* ignore */
+  }
+  try {
+    navigator.mediaSession.metadata = null;
+  } catch (e) {
+    /* ignore */
+  }
+  ["previoustrack", "nexttrack"].forEach(function(action){
+    try {
+      navigator.mediaSession.setActionHandler(action, null);
+    } catch (e) {
+      /* ignore */
+    }
+  });
+}
+
+/* The page is closing: unload the Douyin player right now.
+   Pointing the iframe at about:blank first ends its media
+   element (the zjcdn.com audio behind the Control Center card);
+   removing the node and clearing our Media Session then lets
+   iOS end the audio session. The queue and the current track
+   stay untouched, so a bfcache restore below can rebuild the
+   player. Idempotent: beforeunload and pagehide can both fire
+   for a single close. */
+function teardownPlayerForPageClose(){
+  var iframe = douyinIframe();
+  if (iframe) {
+    try {
+      iframe.src = "about:blank";
+    } catch (e) {
+      /* ignore */
+    }
+    iframe.removeAttribute("src");
+  }
+  $("douyinFrame").innerHTML = "";
+  clearMediaSession();
+}
+window.addEventListener("pagehide", teardownPlayerForPageClose);
+window.addEventListener("beforeunload", teardownPlayerForPageClose);
+
+/* Back from the back/forward cache after a pagehide teardown:
+   rebuild the player expanded and waiting for a tap.
+   showDouyinPlayer uses autoplay=0, so nothing plays or makes
+   sound until the video itself is tapped again. */
+window.addEventListener("pageshow", function(ev){
+  if (!ev.persisted) {
+    return;
+  }
+  var cur = currentTrack();
+  if (!cur) {
+    clearMediaSession();
+    return;
+  }
+  expandPlayer();
+  $("player").classList.add("needs-tap");
+  showDouyinPlayer(cur);
+  updateNowBar();
+  updateMediaSession(cur);
 });
 
 /* ---------- queue playback ---------- */
@@ -1371,7 +1449,7 @@ document.querySelector("main").addEventListener("click", function(ev){
         } else {
           currentIndex = -1;
           stopCurrentPlayer();
-          setMediaPlaybackState("none");
+          clearMediaSession();
           renderAll();
         }
       } else {
@@ -1396,7 +1474,7 @@ $("clearQueue").addEventListener("click", function(){
     queue = [];
     currentIndex = -1;
     stopCurrentPlayer();
-    setMediaPlaybackState("none");
+    clearMediaSession();
   }
   saveAll();
   renderAll();
@@ -1434,7 +1512,7 @@ $("toggleExpand").addEventListener("click", function(){
 });
 $("closePlayer").addEventListener("click", function(){
   stopCurrentPlayer();
-  setMediaPlaybackState("none");
+  clearMediaSession();
   currentIndex = -1;
   $("player").classList.remove("expanded");
   $("player").classList.remove("needs-tap");
